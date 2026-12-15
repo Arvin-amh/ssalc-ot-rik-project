@@ -20,88 +20,40 @@ object ClassDiscoveryManager {
         var enabled: Boolean = true
     )
 
-    /**
-     * IMPORTANT:
-     * We must match LONGER Persian weekday names before "شنبه",
-     * because words like "یکشنبه", "دوشنبه", "سه شنبه", ... all contain "شنبه".
-     */
-    private val orderedDayMatchers = listOf(
-        "چهارشنبه" to "wed",
-        "چهار شنبه" to "wed",
-        "پنجشنبه" to "thu",
-        "پنج شنبه" to "thu",
-        "دوشنبه" to "mon",
-        "دوشنبه" to "mon",
-        "سه‌شنبه" to "tue",
-        "سه شنبه" to "tue",
-        "یکشنبه" to "sun",
-        "یک شنبه" to "sun",
-        "جمعه" to "fri",
-        "شنبه" to "sat"
+    private val weekdays = mapOf(
+        "شنبه" to "sat", "یکشنبه" to "sun", "دوشنبه" to "mon",
+        "سهشنبه" to "tue", "چهارشنبه" to "wed", "پنجشنبه" to "thu", "جمعه" to "fri"
+    )
+    private val whitespace = Regex("""[\s\u00a0\u200c\u200d]+""")
+    private val directionMarks = Regex("""[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]""")
+    private val sessionPattern = Regex(
+        """(?<!\p{L})(یک\s*شنبه|دو\s*شنبه|سه\s*شنبه|چهار\s*شنبه|پنج\s*شنبه|شنبه|جمعه)\s+(\d{1,2}:\d{2})\s*[-–—−]\s*(\d{1,2}:\d{2})(?!\d)"""
     )
 
-    /**
-     * Normalize Persian text so matching is more reliable.
-     */
-    private fun normalizePersian(text: String): String {
-        return text
-            .replace('ي', 'ی')
-            .replace('ك', 'ک')
-            .replace('\u200c', ' ')   // ZWNJ → space
-            .replace(Regex("\\s+"), " ")
-            .trim()
+    internal fun normalizePersian(text: String): String = text
+        .replace('ي', 'ی')
+        .replace('ك', 'ک')
+        .replace(directionMarks, "")
+        .replace(whitespace, " ")
+        .trim()
+
+    private fun normalizeTime(time: String): String? {
+        val (hour, minute) = time.split(':').map(String::toInt)
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return "%02d:%02d".format(java.util.Locale.ROOT, hour, minute)
     }
 
-    private fun padTime(time: String): String {
-        val parts = time.trim().split(":")
-        val h = parts[0].toInt()
-        val m = parts[1].toInt()
-        return "%02d:%02d".format(h, m)
-    }
-
-    /**
-     * Example input:
-     *   "یکشنبه 15:00 - 16:30 / سه شنبه 15:00 - 16:30"
-     *
-     * Output:
-     *   [("sun","15:00","16:30"), ("tue","15:00","16:30")]
-     */
     fun parseScheduleText(raw: String): List<Triple<String, String, String>> {
-        val results = mutableListOf<Triple<String, String, String>>()
-        val normalizedRaw = normalizePersian(raw)
-
-        val segments = normalizedRaw
-            .split("/")
-            .map { normalizePersian(it) }
-            .filter { it.isNotBlank() }
-
-        val timeRegex = Regex("""(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})""")
-
-        for (segment in segments) {
-            val timeMatch = timeRegex.find(segment) ?: continue
-
-            val startTime = padTime(timeMatch.groupValues[1])
-            val endTime = padTime(timeMatch.groupValues[2])
-
-            // Everything before the time is assumed to contain the day name
-            val dayPart = normalizePersian(segment.substring(0, timeMatch.range.first))
-
-            var matchedDayCode: String? = null
-
-            // Match longer/more specific names first
-            for ((persianDay, code) in orderedDayMatchers) {
-                if (dayPart.contains(normalizePersian(persianDay))) {
-                    matchedDayCode = code
-                    break
-                }
-            }
-
-            if (matchedDayCode != null) {
-                results.add(Triple(matchedDayCode, startTime, endTime))
-            }
-        }
-
-        return results
+        val text = normalizePersian(raw).map { char ->
+            char.digitToIntOrNull()?.digitToChar() ?: char
+        }.joinToString("")
+        return sessionPattern.findAll(text).mapNotNull { match ->
+            val (weekday, from, until) = match.destructured
+            val start = normalizeTime(from) ?: return@mapNotNull null
+            val end = normalizeTime(until) ?: return@mapNotNull null
+            val day = weekdays.getValue(weekday.replace(" ", ""))
+            Triple(day, start, end).takeIf { end > start }
+        }.distinct().toList()
     }
 
     fun saveDiscoveredClasses(context: Context, classes: List<DiscoveredClass>) {
@@ -152,13 +104,14 @@ object ClassDiscoveryManager {
             val name: String,
             val start: String,
             val end: String,
-            val platform: String
+            val platform: String,
+            val url: String
         )
 
         val grouped = mutableMapOf<Key, MutableSet<String>>()
 
         for (c in enabledClasses) {
-            val key = Key(c.name, c.start, c.end, c.platform)
+            val key = Key(c.name, c.start, c.end, c.platform, c.url)
             grouped.getOrPut(key) { mutableSetOf() }.addAll(c.days)
         }
 
@@ -171,6 +124,7 @@ object ClassDiscoveryManager {
                     put("start", key.start)
                     put("end", key.end)
                     put("platform", key.platform)
+                    put("url", key.url)
                 }
             )
         }

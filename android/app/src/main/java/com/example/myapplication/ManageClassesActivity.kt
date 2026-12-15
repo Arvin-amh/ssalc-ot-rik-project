@@ -18,6 +18,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputEditText
 import java.util.Calendar
+import java.util.Locale
 
 class ManageClassesActivity : AppCompatActivity() {
 
@@ -260,7 +261,7 @@ class ManageClassesActivity : AppCompatActivity() {
     private fun showTimePicker(onTimeSelected: (String) -> Unit) {
         val calendar = Calendar.getInstance()
         TimePickerDialog(this, { _, hour, minute ->
-            onTimeSelected("%02d:%02d".format(hour, minute))
+            onTimeSelected("%02d:%02d".format(Locale.ROOT, hour, minute))
         }, calendar.get(Calendar.HOUR_OF_DAY), calendar.get(Calendar.MINUTE), true).show()
     }
 
