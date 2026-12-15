@@ -1,254 +1,156 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.coordinatorlayout.widget.CoordinatorLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0A0E27"
-    android:fitsSystemWindows="false"
-    tools:context=".MainActivity">
+    android:background="@color/ui_canvas"
+    android:fillViewport="true"
+    android:layoutDirection="rtl">
 
-    <ScrollView
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fillViewport="true"
-        android:overScrollMode="never"
-        android:clipToPadding="false">
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="24dp">
 
-        <LinearLayout
-            android:id="@+id/main"
+        <TextView
+            style="@style/UiTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="24dp">
+            android:accessibilityHeading="true"
+            android:text="@string/home_title" />
 
-            <!-- ── Hero Header ── -->
+        <com.google.android.material.card.MaterialCardView
+            style="@style/UiCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            app:cardBackgroundColor="@color/ui_tint"
+            app:cardCornerRadius="20dp"
+            app:strokeWidth="0dp">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:gravity="center"
-                android:paddingTop="24dp"
-                android:paddingBottom="20dp">
+                android:padding="16dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    style="@style/UiHeading"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="LMS Auto Joiner"
-                    android:textSize="26sp"
-                    android:textStyle="bold"
-                    android:textColor="#FFFFFF"
-                    android:letterSpacing="0.02"
-                    android:layout_marginBottom="4dp" />
+                    android:accessibilityHeading="true"
+                    android:text="@string/home_join_heading"
+                    android:textSize="20sp" />
 
+                <TextView
+                    style="@style/UiBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/home_join_description" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnGoToClass"
+                    style="@style/UiButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="@string/home_join_action" />
             </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-            <!-- ── Credential Card ── -->
-            <com.google.android.material.card.MaterialCardView
+        <TextView
+            style="@style/UiHeading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:accessibilityHeading="true"
+            android:text="@string/home_schedule_heading" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnDiscoverClasses"
+                style="@style/UiButton.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:text="@string/btn_discover_classes" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnManageClasses"
+                style="@style/UiButton.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/btn_manage_classes" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/discoveryProgressSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/UiBody"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:strokeColor="#1F2746"
-                app:cardBackgroundColor="#141A33">
+                android:accessibilityLiveRegion="polite"
+                android:text="@string/discovery_scanning" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:indeterminate="true"
+                app:trackColor="@color/ui_tint"
+                app:trackCornerRadius="2dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnCancelDiscovery"
+                style="@style/UiButton.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/btn_cancel_discovery" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvDiscoveryResult"
+            style="@style/UiBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:visibility="gone" />
+
+        <com.google.android.material.card.MaterialCardView
+            style="@style/UiCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginBottom="14dp">
-
-                        <FrameLayout
-                            android:layout_width="38dp"
-                            android:layout_height="38dp"
-                            android:layout_marginEnd="12dp">
-
-                            <View
-                                android:layout_width="38dp"
-                                android:layout_height="38dp"
-                                android:background="@drawable/circle_accent_light" />
-
-                            <ImageView
-                                android:layout_width="20dp"
-                                android:layout_height="20dp"
-                                android:layout_gravity="center"
-                                android:src="@android:drawable/ic_lock_idle_lock"
-                                android:tint="#7986CB" />
-                        </FrameLayout>
-
-                        <LinearLayout
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:orientation="vertical">
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="اطلاعات ورود"
-                                android:textSize="15sp"
-                                android:textStyle="bold"
-                                android:textColor="#FFFFFF" />
-
-                            <LinearLayout
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:layout_marginTop="2dp">
-
-                                <View
-                                    android:id="@+id/credentialStatusDot"
-                                    android:layout_width="8dp"
-                                    android:layout_height="8dp"
-                                    android:layout_marginEnd="6dp"
-                                    android:background="@drawable/status_dot_red" />
-
-                                <TextView
-                                    android:id="@+id/tvCredentialStatus"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/credential_status_empty"
-                                    android:textSize="12sp"
-                                    android:textColor="#8892B0" />
-                            </LinearLayout>
-                        </LinearLayout>
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnShowCredentials"
-                            android:layout_width="wrap_content"
-                            android:layout_height="36dp"
-                            android:text="@string/btn_setup"
-                            android:textSize="12sp"
-                            android:textColor="#9FA8DA"
-                            app:cornerRadius="18dp"
-                            app:strokeColor="#3949AB"
-                            app:strokeWidth="1dp"
-                            style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/credentialInputSection"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
-
-                        <View
-                            android:layout_width="match_parent"
-                            android:layout_height="1dp"
-                            android:background="#1F2746"
-                            android:layout_marginBottom="14dp" />
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="10dp"
-                            android:hint="@string/hint_username"
-                            android:textColorHint="#8892B0"
-                            app:boxCornerRadiusTopStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxStrokeColor="#7986CB"
-                            app:boxBackgroundColor="#1F2746"
-                            app:hintTextColor="#9FA8DA"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/etUsername"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="text"
-                                android:textSize="14sp"
-                                android:textColor="#FFFFFF" />
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <com.google.android.material.textfield.TextInputLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="14dp"
-                            android:hint="@string/hint_password"
-                            android:textColorHint="#8892B0"
-                            app:passwordToggleEnabled="true"
-                            app:passwordToggleTint="#9FA8DA"
-                            app:boxCornerRadiusTopStart="12dp"
-                            app:boxCornerRadiusTopEnd="12dp"
-                            app:boxCornerRadiusBottomStart="12dp"
-                            app:boxCornerRadiusBottomEnd="12dp"
-                            app:boxStrokeColor="#7986CB"
-                            app:boxBackgroundColor="#1F2746"
-                            app:hintTextColor="#9FA8DA"
-                            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
-
-                            <com.google.android.material.textfield.TextInputEditText
-                                android:id="@+id/etPassword"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:inputType="textPassword"
-                                android:textSize="14sp"
-                                android:textColor="#FFFFFF" />
-                        </com.google.android.material.textfield.TextInputLayout>
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="end">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnCancel"
-                                android:layout_width="wrap_content"
-                                android:layout_height="40dp"
-                                android:text="@string/btn_cancel"
-                                android:textSize="13sp"
-                                android:textColor="#8892B0"
-                                android:layout_marginEnd="8dp"
-                                app:cornerRadius="12dp"
-                                style="@style/Widget.MaterialComponents.Button.TextButton" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnSave"
-                                android:layout_width="wrap_content"
-                                android:layout_height="40dp"
-                                android:text="@string/btn_save"
-                                android:textSize="13sp"
-                                android:textColor="#FFFFFF"
-                                android:backgroundTint="#3949AB"
-                                app:cornerRadius="12dp"
-                                style="@style/Widget.MaterialComponents.Button" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- ── Primary Action: Go To Class ── -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:cardBackgroundColor="#3949AB">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:padding="20dp">
+                    android:orientation="horizontal">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -257,296 +159,159 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            style="@style/UiHeading"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="ورود به کلاس"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            android:textColor="#FFFFFF"
-                            android:layout_marginBottom="4dp" />
+                            android:accessibilityHeading="true"
+                            android:text="@string/credential_title" />
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:id="@+id/tvCredentialStatus"
+                            style="@style/UiBody"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="ورود خودکار به کلاس فعال"
-                            android:textSize="12sp"
-                            android:textColor="#C5CAE9" />
+                            android:text="@string/credential_status_empty" />
                     </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnGoToClass"
+                        android:id="@+id/btnShowCredentials"
+                        style="@style/UiButton.Text"
                         android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:text="برو کلاس"
-                        android:textSize="14sp"
-                        android:textColor="#1A237E"
-                        android:backgroundTint="#FFFFFF"
-                        app:icon="@android:drawable/ic_media_play"
-                        app:iconGravity="textStart"
-                        app:iconTint="#1A237E"
-                        app:cornerRadius="14dp"
-                        style="@style/Widget.MaterialComponents.Button" />
+                        android:layout_height="wrap_content"
+                        android:text="@string/btn_setup" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- ── Tools Card ── -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:strokeColor="#1F2746"
-                app:cardBackgroundColor="#141A33">
 
                 <LinearLayout
+                    android:id="@+id/credentialInputSection"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
                     android:orientation="vertical"
-                    android:padding="20dp">
+                    android:visibility="gone">
 
-                    <TextView
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/usernameField"
+                        style="@style/UiField"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="ابزارها"
-                        android:textSize="13sp"
-                        android:textColor="#8892B0"
-                        android:textAllCaps="false"
-                        android:letterSpacing="0.05"
-                        android:layout_marginBottom="12dp" />
+                        android:hint="@string/hint_username"
+                        app:errorEnabled="true">
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:weightSum="2">
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginEnd="6dp"
-                            app:cardCornerRadius="14dp"
-                            app:cardElevation="0dp"
-                            app:cardBackgroundColor="#1F2746">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:padding="16dp">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnDiscoverClasses"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="36dp"
-                                    android:text="@string/btn_discover_classes"
-                                    android:textSize="11sp"
-                                    android:textColor="#C5CAE9"
-                                    app:cornerRadius="10dp"
-                                    app:strokeColor="#3949AB"
-                                    app:strokeWidth="1dp"
-                                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-                            </LinearLayout>
-                        </com.google.android.material.card.MaterialCardView>
-
-                        <com.google.android.material.card.MaterialCardView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:layout_marginStart="6dp"
-                            app:cardCornerRadius="14dp"
-                            app:cardElevation="0dp"
-                            app:cardBackgroundColor="#2A1F0D">
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="vertical"
-                                android:gravity="center"
-                                android:padding="16dp">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnManageClasses"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="36dp"
-                                    android:text="@string/btn_manage_classes"
-                                    android:textSize="11sp"
-                                    android:textColor="#FFCC80"
-                                    app:cornerRadius="10dp"
-                                    app:strokeColor="#F57C00"
-                                    app:strokeWidth="1dp"
-                                    style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-                            </LinearLayout>
-                        </com.google.android.material.card.MaterialCardView>
-                    </LinearLayout>
-
-                    <com.google.android.material.card.MaterialCardView
-                        android:id="@+id/discoveryProgressSection"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:visibility="gone"
-                        app:cardCornerRadius="14dp"
-                        app:cardElevation="0dp"
-                        app:cardBackgroundColor="#1F2746">
-
-                        <LinearLayout
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etUsername"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:padding="14dp">
+                            android:inputType="text"
+                            android:textDirection="ltr"
+                            android:imeOptions="actionNext" />
+                    </com.google.android.material.textfield.TextInputLayout>
 
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:gravity="center_vertical"
-                                android:layout_marginBottom="10dp">
-
-                                <ProgressBar
-                                    android:layout_width="18dp"
-                                    android:layout_height="18dp"
-                                    android:layout_marginEnd="10dp"
-                                    android:indeterminateTint="#7986CB"
-                                    style="?android:attr/progressBarStyleSmall" />
-
-                                <TextView
-                                    android:id="@+id/tvDiscoveryProgress"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:text="@string/discovery_scanning"
-                                    android:textSize="12sp"
-                                    android:textColor="#C5CAE9" />
-                            </LinearLayout>
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnCancelDiscovery"
-                                android:layout_width="match_parent"
-                                android:layout_height="36dp"
-                                android:text="@string/btn_cancel_discovery"
-                                android:textSize="12sp"
-                                android:textColor="#EF9A9A"
-                                app:cornerRadius="10dp"
-                                app:strokeColor="#C62828"
-                                app:strokeWidth="1dp"
-                                style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-                <!-- ── WebView Card ── -->
-            <!-- AFTER -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="420dp"
-                android:layout_marginBottom="12dp"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:strokeWidth="1dp"
-                app:strokeColor="#1F2746"
-                app:cardBackgroundColor="#141A33">
-
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent">
-
-                    <LinearLayout
+                    <com.google.android.material.textfield.TextInputLayout
+                        android:id="@+id/passwordField"
+                        style="@style/UiField"
                         android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:orientation="vertical"
-                        android:gravity="center">
+                        android:layout_height="wrap_content"
+                        android:hint="@string/hint_password"
+                        app:endIconMode="password_toggle"
+                        app:errorEnabled="true">
 
-                        <ImageView
-                            android:layout_width="32dp"
-                            android:layout_height="32dp"
-                            android:src="@android:drawable/ic_menu_agenda"
-                            android:tint="#3949AB"
-                            android:layout_marginBottom="8dp" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
+                        <com.google.android.material.textfield.TextInputEditText
+                            android:id="@+id/etPassword"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="WebView"
-                            android:textSize="12sp"
-                            android:textColor="#3949AB" />
-                    </LinearLayout>
-
-                    <FrameLayout
-                        android:id="@+id/webViewContainer"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:clipChildren="true" />
-                </FrameLayout>
-            </com.google.android.material.card.MaterialCardView>
-            <!-- ── Logs Card ── -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="220dp"
-                app:cardCornerRadius="20dp"
-                app:cardElevation="0dp"
-                app:cardBackgroundColor="#070A1A">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"
-                    android:padding="16dp">
+                            android:inputType="textPassword"
+                            android:saveEnabled="false"
+                            android:textDirection="ltr"
+                            android:imeOptions="actionDone" />
+                    </com.google.android.material.textfield.TextInputLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginBottom="10dp">
+                        android:gravity="end"
+                        android:orientation="horizontal">
 
-                        <View
-                            android:layout_width="8dp"
-                            android:layout_height="8dp"
-                            android:layout_marginEnd="8dp"
-                            android:background="@drawable/status_dot_green" />
-
-                        <TextView
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnCancel"
+                            style="@style/UiButton.Text"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Activity Log"
-                            android:textColor="#80CBC4"
-                            android:textSize="12sp"
-                            android:textStyle="bold"
-                            android:letterSpacing="0.08" />
-                    </LinearLayout>
+                            android:text="@string/btn_cancel" />
 
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:background="#1F2746"
-                        android:layout_marginBottom="10dp" />
-
-                    <ScrollView
-                        android:id="@+id/logScrollView"
-                        android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"
-                        android:fillViewport="true"
-                        android:overScrollMode="never">
-
-                        <TextView
-                            android:id="@+id/tvLogs"
-                            android:layout_width="match_parent"
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnSave"
+                            style="@style/UiButton"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="System idle..."
-                            android:textColor="#8892B0"
-                            android:textSize="11sp"
-                            android:fontFamily="monospace"
-                            android:lineSpacingExtra="3dp" />
-                    </ScrollView>
+                            android:text="@string/btn_save" />
+                    </LinearLayout>
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
 
-        </LinearLayout>
-    </ScrollView>
-</androidx.coordinatorlayout.widget.CoordinatorLayout>
+        <TextView
+            style="@style/UiHeading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:accessibilityHeading="true"
+            android:text="@string/home_portal_heading" />
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/portalCard"
+            style="@style/UiCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp">
+
+            <FrameLayout
+                android:id="@+id/webViewContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layoutDirection="locale">
+
+                <TextView
+                    android:id="@+id/portalStatus"
+                    style="@style/UiBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:gravity="center"
+                    android:minHeight="@dimen/portal_idle_height"
+                    android:padding="12dp"
+                    android:text="@string/waiting_for_service" />
+            </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            style="@style/UiHeading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:accessibilityHeading="true"
+            android:text="@string/home_log_heading" />
+
+        <com.google.android.material.card.MaterialCardView
+            style="@style/UiCard"
+            android:layout_width="match_parent"
+            android:layout_height="144dp"
+            android:layout_marginTop="8dp">
+
+            <ScrollView
+                android:id="@+id/logScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layoutDirection="ltr"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/tvLogs"
+                    style="@style/UiBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/system_idle"
+                    android:textIsSelectable="true" />
+            </ScrollView>
+        </com.google.android.material.card.MaterialCardView>
+    </LinearLayout>
+</ScrollView>

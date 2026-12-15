@@ -1,0 +1,14 @@
+<resources>
+    <color name="ui_canvas">#1C1716</color>
+    <color name="ui_surface">#25201E</color>
+    <color name="ui_tint">#3B2924</color>
+    <color name="ui_ink">#F7EBE4</color>
+    <color name="ui_muted">#CCB9AF</color>
+    <color name="ui_line">#493D38</color>
+    <color name="ui_control_line">#9F8980</color>
+    <color name="ui_accent">#FFB59F</color>
+    <color name="ui_on_accent">#461A11</color>
+    <color name="ui_error">#FFB4AB</color>
+    <color name="ui_success">#93D6AC</color>
+    <bool name="ui_light_bars">false</bool>
+</resources>

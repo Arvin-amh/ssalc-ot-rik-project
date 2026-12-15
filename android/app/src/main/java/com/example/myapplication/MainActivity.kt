@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -23,8 +25,12 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
 
 class MainActivity : AppCompatActivity() {
 
@@ -32,23 +38,26 @@ class MainActivity : AppCompatActivity() {
     private var isBound = false
 
     private lateinit var webViewContainer: FrameLayout
+    private lateinit var portalCard: View
+    private lateinit var portalStatus: TextView
     private lateinit var tvLogs: TextView
     private lateinit var logScrollView: ScrollView
 
-    private lateinit var credentialStatusDot: View
     private lateinit var tvCredentialStatus: TextView
     private lateinit var btnShowCredentials: MaterialButton
     private lateinit var credentialInputSection: LinearLayout
     private lateinit var etUsername: TextInputEditText
     private lateinit var etPassword: TextInputEditText
+    private lateinit var usernameField: TextInputLayout
+    private lateinit var passwordField: TextInputLayout
     private lateinit var btnSave: MaterialButton
     private lateinit var btnCancel: MaterialButton
     private lateinit var btnDiscoverClasses: MaterialButton
     private lateinit var btnManageClasses: MaterialButton
     private lateinit var btnGoToClass: MaterialButton
 
-    // Discovery progress UI — now a MaterialCardView, use View as the common base type
     private lateinit var discoveryProgressSection: View
+    private lateinit var discoveryResult: TextView
     private lateinit var btnCancelDiscovery: MaterialButton
 
     private val overlayPermissionLauncher = registerForActivityResult(
@@ -67,17 +76,16 @@ class MainActivity : AppCompatActivity() {
             autoJoinService = binder.getService()
             isBound = true
 
-            if (webViewContainer.childCount > 0) {
-                webViewContainer.getChildAt(0).visibility = View.GONE
-            }
             autoJoinService?.attachToActivity(webViewContainer)
+            showPortalPage(autoJoinService?.hasPortalPage() == true)
+            autoJoinService?.portalPageListener = ::showPortalPage
             tvLogs.text = autoJoinService?.getFullLogs()
 
             // Log listener
             autoJoinService?.logUpdateListener = { newLogs ->
                 runOnUiThread {
                     tvLogs.text = newLogs
-                    logScrollView.post { logScrollView.fullScroll(View.FOCUS_DOWN) }
+                    logScrollView.post { logScrollView.scrollTo(0, tvLogs.height) }
                 }
             }
 
@@ -89,19 +97,18 @@ class MainActivity : AppCompatActivity() {
                     0 -> getString(R.string.discovery_error)
                     else -> getString(R.string.discovery_complete, count)
                 }
-                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                discoveryResult.text = message
+                discoveryResult.visibility = View.VISIBLE
             }
 
             // If discovery is already running when we connect, show progress
-            if (autoJoinService?.isDiscovering == true) {
-                discoveryProgressSection.visibility = View.VISIBLE
-                btnDiscoverClasses.isEnabled = false
-            }
+            showDiscoveryProgress(autoJoinService?.isDiscovering == true)
         }
 
         override fun onServiceDisconnected(arg0: ComponentName) {
             isBound = false
             autoJoinService = null
+            showPortalPage(false)
         }
     }
 
@@ -109,31 +116,34 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // Apply window insets to the inner LinearLayout so content respects status/nav bars
-        val mainLayout = findViewById<LinearLayout>(R.id.main)
+        val mainLayout = findViewById<View>(R.id.main)
         ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { v, insets ->
             val sys = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
-            v.setPadding(v.paddingLeft, sys.top, v.paddingRight, sys.bottom)
+            v.setPadding(sys.left, sys.top, sys.right, sys.bottom)
             insets
         }
 
         webViewContainer = findViewById(R.id.webViewContainer)
+        portalCard = findViewById(R.id.portalCard)
+        portalStatus = findViewById(R.id.portalStatus)
         tvLogs = findViewById(R.id.tvLogs)
         logScrollView = findViewById(R.id.logScrollView)
-        credentialStatusDot = findViewById(R.id.credentialStatusDot)
         tvCredentialStatus = findViewById(R.id.tvCredentialStatus)
         btnShowCredentials = findViewById(R.id.btnShowCredentials)
         credentialInputSection = findViewById(R.id.credentialInputSection)
         etUsername = findViewById(R.id.etUsername)
         etPassword = findViewById(R.id.etPassword)
+        usernameField = findViewById(R.id.usernameField)
+        passwordField = findViewById(R.id.passwordField)
         btnSave = findViewById(R.id.btnSave)
         btnCancel = findViewById(R.id.btnCancel)
         btnDiscoverClasses = findViewById(R.id.btnDiscoverClasses)
         btnManageClasses = findViewById(R.id.btnManageClasses)
         btnGoToClass = findViewById(R.id.btnGoToClass)
         discoveryProgressSection = findViewById(R.id.discoveryProgressSection)
+        discoveryResult = findViewById(R.id.tvDiscoveryResult)
         btnCancelDiscovery = findViewById(R.id.btnCancelDiscovery)
 
         updateCredentialStatusDisplay()
@@ -143,8 +153,10 @@ class MainActivity : AppCompatActivity() {
         btnSave.setOnClickListener {
             val user = etUsername.text.toString().trim()
             val pass = etPassword.text.toString().trim()
+            usernameField.error = getString(R.string.username_required).takeIf { user.isEmpty() }
+            passwordField.error = getString(R.string.password_required).takeIf { pass.isEmpty() }
             if (user.isEmpty() || pass.isEmpty()) {
-                Toast.makeText(this, R.string.both_fields_required, Toast.LENGTH_SHORT).show()
+                (if (user.isEmpty()) etUsername else etPassword).requestFocus()
                 return@setOnClickListener
             }
 
@@ -173,15 +185,9 @@ class MainActivity : AppCompatActivity() {
                         putExtra("DISCOVER_CLASSES", true)
                     }
                     startService(discoverIntent)
-                    discoveryProgressSection.visibility = View.VISIBLE
-                    btnDiscoverClasses.isEnabled = false
+                    showDiscoveryProgress(true)
                 }, 1500L)
 
-                Toast.makeText(
-                    this,
-                    "اطلاعات ورود ذخیره شد — در حال جستجوی کلاس‌های جدید...",
-                    Toast.LENGTH_LONG
-                ).show()
             }
 
             hideCredentialInputs()
@@ -205,9 +211,7 @@ class MainActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
 
-            Toast.makeText(this, R.string.discovery_started, Toast.LENGTH_LONG).show()
-            discoveryProgressSection.visibility = View.VISIBLE
-            btnDiscoverClasses.isEnabled = false
+            showDiscoveryProgress(true)
 
             val intent = Intent(this, AutoJoinService::class.java).apply {
                 putExtra("DISCOVER_CLASSES", true)
@@ -221,8 +225,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra("CANCEL_DISCOVERY", true)
             }
             startService(intent)
-            discoveryProgressSection.visibility = View.GONE
-            btnDiscoverClasses.isEnabled = true
+            showDiscoveryProgress(false)
         }
 
         // ── Manage Classes ───────────────────────────────────────────────────
@@ -258,8 +261,7 @@ class MainActivity : AppCompatActivity() {
         if (prefs.getString("USERNAME", "").isNullOrEmpty() ||
             prefs.getString("PASSWORD", "").isNullOrEmpty()
         ) {
-            showCredentialInputs(loadSaved = false)
-            Toast.makeText(this, R.string.enter_credentials_prompt, Toast.LENGTH_LONG).show()
+            showCredentialInputs(loadSaved = false, focus = false)
         }
 
         checkOverlayPermissionAndStartService()
@@ -271,6 +273,23 @@ class MainActivity : AppCompatActivity() {
         updateCredentialStatusDisplay()
     }
 
+    private fun showDiscoveryProgress(active: Boolean) {
+        discoveryProgressSection.visibility = if (active) View.VISIBLE else View.GONE
+        btnDiscoverClasses.isEnabled = !active
+        if (active) discoveryResult.visibility = View.GONE
+    }
+
+    private fun showPortalPage(active: Boolean) {
+        portalStatus.isVisible = !active
+        portalStatus.setText(
+            if (isBound) R.string.portal_idle else R.string.waiting_for_service
+        )
+        portalCard.updateLayoutParams {
+            height = if (active) resources.getDimensionPixelSize(R.dimen.portal_page_height) else WRAP_CONTENT
+        }
+        webViewContainer.children.filterIsInstance<WebView>().firstOrNull()?.isVisible = active
+    }
+
     // ── Credential helpers ───────────────────────────────────────────────────
 
     private fun updateCredentialStatusDisplay() {
@@ -278,18 +297,15 @@ class MainActivity : AppCompatActivity() {
         val user = prefs.getString("USERNAME", "") ?: ""
         val pass = prefs.getString("PASSWORD", "") ?: ""
         if (user.isNotEmpty() && pass.isNotEmpty()) {
-            credentialStatusDot.setBackgroundResource(R.drawable.status_dot_green)
-            val masked = "\u2022".repeat(pass.length.coerceAtMost(12))
-            tvCredentialStatus.text = getString(R.string.credential_status_saved, user, masked)
+            tvCredentialStatus.setText(R.string.credential_status_saved)
             btnShowCredentials.setText(R.string.btn_edit)
         } else {
-            credentialStatusDot.setBackgroundResource(R.drawable.status_dot_red)
             tvCredentialStatus.setText(R.string.credential_status_empty)
             btnShowCredentials.setText(R.string.btn_setup)
         }
     }
 
-    private fun showCredentialInputs(loadSaved: Boolean = true) {
+    private fun showCredentialInputs(loadSaved: Boolean = true, focus: Boolean = true) {
         val prefs = getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE)
         if (loadSaved) {
             etUsername.setText(prefs.getString("USERNAME", "") ?: "")
@@ -300,12 +316,14 @@ class MainActivity : AppCompatActivity() {
         }
         credentialInputSection.visibility = View.VISIBLE
         btnShowCredentials.visibility = View.GONE
-        etUsername.requestFocus()
+        if (focus) etUsername.requestFocus()
     }
 
     private fun hideCredentialInputs() {
         credentialInputSection.visibility = View.GONE
         btnShowCredentials.visibility = View.VISIBLE
+        usernameField.error = null
+        passwordField.error = null
         etPassword.setText("")
     }
 
@@ -386,6 +404,7 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         if (isBound) {
             autoJoinService?.logUpdateListener = null
+            autoJoinService?.portalPageListener = null
             autoJoinService?.discoveryCompleteListener = null
             autoJoinService?.attachToBackground()
             unbindService(connection)

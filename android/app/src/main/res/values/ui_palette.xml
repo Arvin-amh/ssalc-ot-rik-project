@@ -1,0 +1,16 @@
+<resources>
+    <color name="ui_canvas">#F8F5F1</color>
+    <color name="ui_surface">#FFFDFA</color>
+    <color name="ui_tint">#F4E6DD</color>
+    <color name="ui_ink">#271E1B</color>
+    <color name="ui_muted">#60534E</color>
+    <color name="ui_line">#DED3CB</color>
+    <color name="ui_control_line">#8A766E</color>
+    <color name="ui_accent">#943C2C</color>
+    <color name="ui_on_accent">#FFFFFF</color>
+    <color name="ui_error">#AB2929</color>
+    <color name="ui_success">#276344</color>
+    <bool name="ui_light_bars">true</bool>
+    <dimen name="portal_idle_height">80dp</dimen>
+    <dimen name="portal_page_height">300dp</dimen>
+</resources>

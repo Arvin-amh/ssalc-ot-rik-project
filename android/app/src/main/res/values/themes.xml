@@ -1,9 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-<style name="Theme.MyApplication" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-    <item name="android:statusBarColor">#0A0E27</item>
-    <item name="android:navigationBarColor">#0A0E27</item>
-    <item name="android:windowLightStatusBar">false</item>
-    <item name="android:windowLightNavigationBar">false</item>
-</style>
+    <style name="Theme.MyApplication" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/ui_accent</item>
+        <item name="colorOnPrimary">@color/ui_on_accent</item>
+        <item name="colorSecondary">@color/ui_accent</item>
+        <item name="colorOnSecondary">@color/ui_on_accent</item>
+        <item name="colorSurface">@color/ui_surface</item>
+        <item name="colorOnSurface">@color/ui_ink</item>
+        <item name="colorError">@color/ui_error</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.MyApplication.Dialog</item>
+        <item name="colorControlNormal">@color/ui_control_line</item>
+        <item name="android:colorBackground">@color/ui_canvas</item>
+        <item name="android:windowBackground">@color/ui_canvas</item>
+        <item name="android:statusBarColor">@color/ui_canvas</item>
+        <item name="android:navigationBarColor">@color/ui_canvas</item>
+        <item name="android:windowLightStatusBar">@bool/ui_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/ui_light_bars</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="ThemeOverlay.MyApplication.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.MyApplication.Dialog</item>
+    </style>
+
+    <style name="ShapeAppearanceOverlay.MyApplication.Dialog" parent="">
+        <item name="cornerSize">20dp</item>
+    </style>
+
+    <style name="UiTitle" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="android:textColor">@color/ui_ink</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="UiHeading" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="android:textColor">@color/ui_ink</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="UiBody" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="android:textColor">@color/ui_muted</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+    </style>
+
+    <style name="UiButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">false</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+
+    <style name="UiButton.Outlined" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:textColor">@color/ui_button_text</item>
+        <item name="strokeColor">@color/ui_field_stroke</item>
+        <item name="cornerRadius">12dp</item>
+    </style>
+
+    <style name="UiButton.Text" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">14sp</item>
+        <item name="cornerRadius">10dp</item>
+    </style>
+
+    <style name="UiButton.Segment" parent="UiButton.Outlined">
+        <item name="android:backgroundTint">@color/ui_segment_fill</item>
+        <item name="android:textColor">@color/ui_segment_text</item>
+    </style>
+
+    <style name="UiField" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="boxStrokeColor">@color/ui_field_stroke</item>
+        <item name="boxCornerRadiusTopStart">12dp</item>
+        <item name="boxCornerRadiusTopEnd">12dp</item>
+        <item name="boxCornerRadiusBottomStart">12dp</item>
+        <item name="boxCornerRadiusBottomEnd">12dp</item>
+    </style>
+
+    <style name="UiDay" parent="Widget.MaterialComponents.CompoundButton.CheckBox">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textColor">@color/ui_ink</item>
+        <item name="useMaterialThemeColors">true</item>
+    </style>
+
+    <style name="UiCard" parent="Widget.MaterialComponents.CardView">
+        <item name="cardBackgroundColor">@color/ui_surface</item>
+        <item name="cardCornerRadius">16dp</item>
+        <item name="cardElevation">0dp</item>
+        <item name="strokeColor">@color/ui_line</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
 </resources>

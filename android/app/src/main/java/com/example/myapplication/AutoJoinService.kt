@@ -4,11 +4,13 @@ import android.annotation.SuppressLint
 import android.app.*
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.net.http.SslError
 import android.os.*
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.*
@@ -75,6 +77,9 @@ class AutoJoinService : Service() {
     // ── Logging ──────────────────────────────────────────────────────────────
     private val logHistory = mutableListOf<String>()
     var logUpdateListener: ((String) -> Unit)? = null
+    var portalPageListener: ((Boolean) -> Unit)? = null
+
+    fun hasPortalPage(): Boolean = !webView.url.isNullOrBlank() && webView.url != "about:blank"
 
     fun log(msg: String) {
         val time = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
@@ -125,6 +130,7 @@ class AutoJoinService : Service() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         logUpdateListener = null
+        portalPageListener = null
         discoveryCompleteListener = null
         try { attachToBackground() } catch (_: Exception) {}
         return true
@@ -476,6 +482,10 @@ class AutoJoinService : Service() {
 
     private inner class LmsWebViewClient : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean = false
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            portalPageListener?.invoke(!isBlankPage(url))
+        }
 
         override fun onPageFinished(view: WebView, url: String) {
             view.evaluateJavascript("window.open = function(url){ window.location.href = url; return null; };", null)
@@ -861,6 +871,7 @@ class AutoJoinService : Service() {
 
     fun attachToBackground() {
         if (isWebViewInBackground) return
+        webView.visibility = View.VISIBLE
         detachWebViewSafely()
         try {
             webView.layoutParams = FrameLayout.LayoutParams(1, 1)
