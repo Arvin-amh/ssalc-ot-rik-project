@@ -5,6 +5,7 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.net.http.SslError
 import android.os.*
 import android.view.Gravity
@@ -23,7 +24,8 @@ data class ClassSpec(
     val startTime: String,
     val endTime: String,
     val days: List<String>,
-    val platform: String
+    val platform: String,
+    val url: String = ""
 )
 
 class AutoJoinService : Service() {
@@ -36,6 +38,8 @@ class AutoJoinService : Service() {
     private enum class FlowState {
         IDLE,
         NAVIGATING_TO_HOME,
+        LMS_LANDING,
+        LMS_LOGIN,
         WAITING_SSO_BUTTON,
         ON_CAS_PAGE,
         LMS_DASHBOARD,
@@ -43,9 +47,6 @@ class AutoJoinService : Service() {
         LMS_BBB_JOINING,
         IN_CLASS,
         NIMA_DASHBOARD,
-        DISCOVERY_NAVIGATING,
-        DISCOVERY_DASHBOARD,
-        DISCOVERY_SCRAPING_COURSE,
     }
 
     private var flowState = FlowState.IDLE
@@ -57,6 +58,8 @@ class AutoJoinService : Service() {
     private var pendingReloadRunnable: Runnable? = null
     private var pendingClassEndRunnable: Runnable? = null
     private var casInjectedForUrl: String? = null
+    private var lmsPageRequest = 0
+    private var lmsPageUrl: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
 
     // ── Schedule ─────────────────────────────────────────────────────────────
@@ -66,12 +69,8 @@ class AutoJoinService : Service() {
     // ── Discovery ────────────────────────────────────────────────────────────
     var isDiscovering = false
         private set
-    private val discoveredCourseLinks = mutableListOf<Pair<String, String>>()
-    private val discoveredClasses = mutableListOf<ClassDiscoveryManager.DiscoveredClass>()
-    private var discoveryIndex = 0
-
-    var discoveryProgressListener: ((current: Int, total: Int, name: String) -> Unit)? = null
-    var discoveryCompleteListener: ((count: Int, success: Boolean) -> Unit)? = null
+    private val discoveryTimeout = Runnable { lmsPageTimedOut("the signed-in dashboard") }
+    var discoveryCompleteListener: ((count: Int?) -> Unit)? = null
 
     // ── Logging ──────────────────────────────────────────────────────────────
     private val logHistory = mutableListOf<String>()
@@ -126,7 +125,6 @@ class AutoJoinService : Service() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         logUpdateListener = null
-        discoveryProgressListener = null
         discoveryCompleteListener = null
         try { attachToBackground() } catch (_: Exception) {}
         return true
@@ -139,6 +137,8 @@ class AutoJoinService : Service() {
         cancelPendingReload()
         cancelClassEndTimer()
         if (isWebViewInBackground) try { windowManager.removeView(webView) } catch (_: Exception) {}
+        lmsPageRequest++
+        mainHandler.removeCallbacks(discoveryTimeout)
         webView.destroy()
     }
 
@@ -149,7 +149,7 @@ class AutoJoinService : Service() {
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 val days = (0 until o.getJSONArray("days").length()).map { o.getJSONArray("days").getString(it) }
-                schedule.add(ClassSpec(o.getString("name"), o.getString("start"), o.getString("end"), days, o.optString("platform", "LMS").uppercase()))
+                schedule.add(ClassSpec(o.getString("name"), o.getString("start"), o.getString("end"), days, o.optString("platform", "LMS").uppercase(), o.optString("url")))
             }
             log("📅 Loaded ${schedule.size} class(es).")
         } catch (e: Exception) { log("⚠️ Schedule: ${e.message}") }
@@ -166,7 +166,7 @@ class AutoJoinService : Service() {
             override fun run() {
                 val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
                 val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return
-                val nowStr = "%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+                val nowStr = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
 
                 for (spec in schedule) {
                     if (today !in spec.days || spec.startTime != nowStr) continue
@@ -183,7 +183,7 @@ class AutoJoinService : Service() {
         val dayMap = mapOf(Calendar.SUNDAY to "sun", Calendar.MONDAY to "mon", Calendar.TUESDAY to "tue", Calendar.WEDNESDAY to "wed", Calendar.THURSDAY to "thu", Calendar.FRIDAY to "fri", Calendar.SATURDAY to "sat")
         val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
         val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return
-        val now = "%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
 
         schedule.firstOrNull { today in it.days && now >= it.startTime && now < it.endTime }?.let {
             mainHandler.postDelayed({ startJoinFlow(it) }, 2_000L)
@@ -214,7 +214,7 @@ class AutoJoinService : Service() {
         cancelClassEndTimer()
         cancelPendingReload()
 
-        if (activeSpec?.name == endedSpec.name) {
+        if (activeSpec == endedSpec) {
             flowState = FlowState.IDLE
             activeSpec = null
             refreshCount = 0
@@ -229,7 +229,7 @@ class AutoJoinService : Service() {
         val dayMap = mapOf(Calendar.SUNDAY to "sun", Calendar.MONDAY to "mon", Calendar.TUESDAY to "tue", Calendar.WEDNESDAY to "wed", Calendar.THURSDAY to "thu", Calendar.FRIDAY to "fri", Calendar.SATURDAY to "sat")
         val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
         val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return null
-        val now = "%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
         return schedule.firstOrNull { it != exclude && today in it.days && now >= it.startTime && now < it.endTime }
     }
 
@@ -237,12 +237,12 @@ class AutoJoinService : Service() {
         val dayMap = mapOf(Calendar.SUNDAY to "sun", Calendar.MONDAY to "mon", Calendar.TUESDAY to "tue", Calendar.WEDNESDAY to "wed", Calendar.THURSDAY to "thu", Calendar.FRIDAY to "fri", Calendar.SATURDAY to "sat")
         val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
         val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return null
-        val now = "%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
         return schedule.filter { today in it.days && it.startTime > now }.minByOrNull { it.startTime }
     }
 
     private fun forceResetAndJoin(spec: ClassSpec) {
-        if (activeSpec?.name == spec.name && flowState != FlowState.IDLE) return
+        if (isDiscovering || (activeSpec == spec && flowState != FlowState.IDLE)) return
         cancelClassEndTimer(); cancelPendingReload()
 
         flowState = FlowState.IDLE
@@ -255,7 +255,7 @@ class AutoJoinService : Service() {
         acquireWakeLock()
         updateNotification("Joining: ${spec.name}")
 
-        val homeUrl = if (spec.platform == "NIMA") "https://lms.aut.ac.ir/" else "https://lmshome.aut.ac.ir/"
+        val homeUrl = if (spec.platform == "NIMA") "https://lms.aut.ac.ir/" else LmsHomePage.HOME
         flowState = FlowState.NAVIGATING_TO_HOME
         webView.loadUrl(homeUrl)
     }
@@ -279,9 +279,9 @@ class AutoJoinService : Service() {
     }
 
     private fun startJoinFlow(spec: ClassSpec) {
-        if (activeSpec?.name == spec.name && flowState != FlowState.IDLE) return
+        if (isDiscovering || (activeSpec == spec && flowState != FlowState.IDLE)) return
         val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
-        val now = "%02d:%02d".format(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
+        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
         if (now >= spec.endTime) return
 
         activeSpec = spec; refreshCount = 0; casInjectedForUrl = null; isDiscovering = false
@@ -289,132 +289,145 @@ class AutoJoinService : Service() {
         updateNotification("Joining: ${spec.name}")
 
         flowState = FlowState.NAVIGATING_TO_HOME
-        webView.loadUrl(if (spec.platform == "NIMA") "https://lms.aut.ac.ir/" else "https://lmshome.aut.ac.ir/")
+        webView.loadUrl(if (spec.platform == "NIMA") "https://lms.aut.ac.ir/" else LmsHomePage.HOME)
     }
 
     private fun testLogin() {
         activeSpec = null; casInjectedForUrl = null; isDiscovering = false
+        lmsPageRequest++
+        cancelPendingReload(); cancelClassEndTimer()
         flowState = FlowState.NAVIGATING_TO_HOME
-        webView.loadUrl("https://lmshome.aut.ac.ir/")
+        mainHandler.removeCallbacks(discoveryTimeout)
+        webView.loadUrl(LmsHomePage.HOME)
     }
 
     private fun startDiscoveryFlow() {
         val prefs = getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE)
         if (prefs.getString("USERNAME", "").isNullOrEmpty()) return
 
-        if (flowState == FlowState.IN_CLASS) { cancelClassEndTimer(); cancelPendingReload() }
+        cancelClassEndTimer()
         isDiscovering = true; activeSpec = null; casInjectedForUrl = null
-        discoveredCourseLinks.clear(); discoveredClasses.clear(); discoveryIndex = 0
+        lmsPageRequest++
+        refreshCount = 0
         cancelPendingReload(); acquireWakeLock()
 
         updateNotification(getString(R.string.notif_discovering))
-        flowState = FlowState.DISCOVERY_NAVIGATING
-        webView.loadUrl("https://lmshome.aut.ac.ir/")
+        flowState = FlowState.NAVIGATING_TO_HOME
+        mainHandler.postDelayed(discoveryTimeout, 90_000L)
+        webView.loadUrl(LmsHomePage.HOME)
     }
 
     fun cancelDiscovery() {
         if (!isDiscovering) return
         isDiscovering = false; flowState = FlowState.IDLE; releaseWakeLock()
+        lmsPageRequest++
+        cancelPendingReload()
         updateNotification("Watching your schedule...")
-        mainHandler.post { discoveryCompleteListener?.invoke(0, false) }
+        mainHandler.removeCallbacks(discoveryTimeout)
+        discoveryCompleteListener?.invoke(null)
     }
 
-    private fun scrapeCourseLinksfromDashboard() {
-        val js = """
-            (function() {
-                var n=0,MAX=20;
-                var iv=setInterval(function(){
-                    n++;var links=document.querySelectorAll('a.course-link');
-                    if(links.length>0){
-                        clearInterval(iv);
-                        var res=[];
-                        for(var i=0; i<links.length; i++){
-                            var a = links[i];
-                            // Removes anything after and including " - گروه" safely
-                            var name = a.textContent.replace(/\s+/g,' ').trim().replace(/\s*-\s*گروه.*/,'').trim();
-                            res.push({name:name,url:a.href});
-                        }
-                        window._discoveredLinks=JSON.stringify(res);
-                    }
-                    if(n>=MAX){clearInterval(iv);window._discoveredLinks='[]';}
-                },500);
-            })();
-        """.trimIndent()
-        webView.evaluateJavascript(js, null)
-        mainHandler.postDelayed({
-            if (!isDiscovering) return@postDelayed
-            webView.evaluateJavascript("window._discoveredLinks||'[]'") { raw ->
-                try {
-                    val arr = JSONArray(raw?.trim('"')?.replace("\\\"", "\"")?.replace("\\\\", "\\") ?: "[]")
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        discoveredCourseLinks.add(Pair(o.getString("name"), o.getString("url")))
-                    }
-                    if (discoveredCourseLinks.isEmpty()) finishDiscovery(false) else visitNextCourseForDiscovery()
-                } catch (e: Exception) { finishDiscovery(false) }
-            }
-        }, 12_000L)
-    }
+    private fun pollLmsPage(
+        url: String,
+        action: String,
+        onTimeout: () -> Unit,
+        onResult: (String) -> Unit = {}
+    ) {
+        val request = ++lmsPageRequest
+        lmsPageUrl = url
+        val state = flowState
+        val deadline = SystemClock.uptimeMillis() + 20_000L
+        val script = LmsHomePage.script(url, action)
 
-    private fun visitNextCourseForDiscovery() {
-        if (!isDiscovering) return
-        if (discoveryIndex >= discoveredCourseLinks.size) { finishDiscovery(true); return }
-        val (name, url) = discoveredCourseLinks[discoveryIndex]
-        updateNotification("Scanning ${discoveryIndex + 1} of ${discoveredCourseLinks.size}…")
-        mainHandler.post { discoveryProgressListener?.invoke(discoveryIndex + 1, discoveredCourseLinks.size, name) }
-
-        // Fix: Leave the state as NAVIGATING so onPageFinished injects correctly
-        flowState = FlowState.DISCOVERY_NAVIGATING
-        webView.loadUrl(url)
-    }
-
-    private fun scrapeScheduleFromCoursePage() {
-        if (!isDiscovering || discoveryIndex >= discoveredCourseLinks.size) return
-        val (name, _) = discoveredCourseLinks[discoveryIndex]
-        val js = """
-            (function(){var n=0,MAX=15;var iv=setInterval(function(){n++;
-            var lis=document.querySelectorAll('li'),txt='';
-            for(var i=0;i<lis.length;i++){
-                if(lis[i].textContent.includes('زمان برگزاری')){
-                    var b=lis[i].querySelector('b');
-                    if(b){txt=b.textContent.replace(/\s+/g,' ').trim();break;}
+        fun isCurrent() = request == lmsPageRequest && state == flowState && webView.url == url
+        fun poll() {
+            if (!isCurrent()) return
+            webView.evaluateJavascript(script) { result ->
+                if (!isCurrent()) return@evaluateJavascript
+                when {
+                    result != null && result != "null" -> onResult(result)
+                    SystemClock.uptimeMillis() >= deadline -> onTimeout()
+                    else -> mainHandler.postDelayed({ poll() }, 500L)
                 }
             }
-            if(txt){clearInterval(iv);window._courseSchedule=txt;}
-            if(n>=MAX){clearInterval(iv);if(!window._courseSchedule)window._courseSchedule='';}
-            },500);})();
-        """.trimIndent()
-        webView.evaluateJavascript(js, null)
-        mainHandler.postDelayed({
-            if (!isDiscovering) return@postDelayed
-            webView.evaluateJavascript("window._courseSchedule||''") { raw ->
-                val txt = raw?.trim('"')?.replace("\\\"", "\"")?.replace("\\\\", "\\")?.trim() ?: ""
-                webView.evaluateJavascript("window._courseSchedule='';", null)
-                if (txt.isNotEmpty()) {
-                    val sessions = ClassDiscoveryManager.parseScheduleText(txt)
-                    val grouped = mutableMapOf<Pair<String, String>, MutableList<String>>()
-                    sessions.forEach { (day, s, e) -> grouped.getOrPut(Pair(s, e)) { mutableListOf() }.add(day) }
-                    grouped.forEach { (tk, days) -> discoveredClasses.add(ClassDiscoveryManager.DiscoveredClass(name, "", days, tk.first, tk.second)) }
-                }
-                discoveryIndex++
-                mainHandler.postDelayed({ visitNextCourseForDiscovery() }, 1_500L)
-            }
-        }, 10_000L)
+        }
+        mainHandler.post { poll() }
     }
 
-    private fun finishDiscovery(success: Boolean) {
+    private fun readTermCourses(url: String) {
+        pollLmsPage(url, LmsHomePage.READ_COURSES, onTimeout = { lmsPageTimedOut("term courses") }) { result ->
+            val rows = JSONArray(result)
+            val courses = (0 until rows.length()).mapNotNull { index ->
+                val row = rows.getJSONObject(index)
+                val name = row.getString("name")
+                val courseUrl = row.getString("url")
+                if (name.isBlank() || !isLmsCoursePage(courseUrl)) return@mapNotNull null
+                val sessions = ClassDiscoveryManager.parseScheduleText(row.getString("schedule"))
+                Triple(name, courseUrl, sessions)
+            }
+            if (isDiscovering) {
+                val classes = courses.flatMap { (name, courseUrl, sessions) ->
+                    sessions.groupBy { (_, start, end) -> start to end }.map { (time, meetings) ->
+                        ClassDiscoveryManager.DiscoveredClass(name, courseUrl, meetings.map { it.first }, time.first, time.second)
+                    }
+                }
+                finishDiscovery(classes)
+            } else {
+                val spec = activeSpec ?: return@pollLmsPage
+                val name = ClassDiscoveryManager.normalizePersian(spec.name)
+                val candidates = courses.filter { (courseName, courseUrl, _) ->
+                    if (spec.url.isNotBlank()) courseUrl == spec.url
+                    else ClassDiscoveryManager.normalizePersian(courseName) == name
+                }
+                val matchingTime = candidates.filter { (_, _, sessions) ->
+                    sessions.any { (day, start, end) ->
+                        day in spec.days && start == spec.startTime && end == spec.endTime
+                    }
+                }
+                val course = candidates.singleOrNull() ?: matchingTime.singleOrNull()
+                if (course == null) {
+                    lmsPageTimedOut("a unique course for ${spec.name}")
+                    return@pollLmsPage
+                }
+                pollLmsPage(url, LmsHomePage.openCourse(course.second), onTimeout = {
+                    lmsPageTimedOut("the view button for ${spec.name}")
+                })
+            }
+        }
+    }
+
+    private fun lmsPageTimedOut(step: String) {
+        log("LMS: Could not find $step.")
+        if (isDiscovering) finishDiscovery(emptyList())
+        else if (activeSpec != null) scheduleReload()
+        else flowState = FlowState.IDLE
+    }
+
+    private fun finishDiscovery(classes: List<ClassDiscoveryManager.DiscoveredClass>) {
         isDiscovering = false; flowState = FlowState.IDLE; releaseWakeLock()
-        if (success && discoveredClasses.isNotEmpty()) {
-            val em = ClassDiscoveryManager.loadDiscoveredClasses(this).associateBy { "${it.name}|${it.start}|${it.end}" }
-            discoveredClasses.forEach { c -> em["${c.name}|${c.start}|${c.end}"]?.let { c.platform = it.platform; c.enabled = it.enabled } }
-            ClassDiscoveryManager.saveDiscoveredClasses(this, discoveredClasses)
-            ClassDiscoveryManager.generateScheduleJson(this, discoveredClasses)
+        cancelPendingReload()
+        mainHandler.removeCallbacks(discoveryTimeout)
+        if (classes.isNotEmpty()) {
+            val previous = ClassDiscoveryManager.loadDiscoveredClasses(this)
+            for (cls in classes) {
+                val sameSession = previous.filter {
+                    it.start == cls.start && it.end == cls.end
+                }
+                val match = sameSession.firstOrNull { it.url == cls.url }
+                    ?: sameSession.singleOrNull {
+                        it.url.isBlank() && it.days.toSet() == cls.days.toSet() &&
+                            ClassDiscoveryManager.normalizePersian(it.name) == ClassDiscoveryManager.normalizePersian(cls.name)
+                    }
+                match?.let { cls.platform = it.platform; cls.enabled = it.enabled }
+            }
+            ClassDiscoveryManager.saveDiscoveredClasses(this, classes)
+            ClassDiscoveryManager.generateScheduleJson(this, classes)
             loadSchedule(); registerAlarms()
-            updateNotification(getString(R.string.notif_discovery_done, discoveredClasses.size))
+            updateNotification(getString(R.string.notif_discovery_done, classes.size))
         } else {
             updateNotification("Watching your schedule...")
         }
-        mainHandler.post { discoveryCompleteListener?.invoke(discoveredClasses.size, success) }
+        discoveryCompleteListener?.invoke(classes.size)
         mainHandler.postDelayed({ updateNotification("Watching your schedule...") }, 5_000L)
         mainHandler.postDelayed({ if (flowState == FlowState.IDLE) findCurrentlyActiveClass()?.let { startJoinFlow(it) } }, 3_000L)
     }
@@ -466,7 +479,7 @@ class AutoJoinService : Service() {
 
         override fun onPageFinished(view: WebView, url: String) {
             view.evaluateJavascript("window.open = function(url){ window.location.href = url; return null; };", null)
-            handlePageLoaded(url)
+            handlePageLoaded(url, pageFinished = true)
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -487,9 +500,14 @@ class AutoJoinService : Service() {
         }
     }
 
-    private fun isCasUrl(u: String) = u.contains("accounts.aut.ac.ir") || u.contains("cas.aut.ac.ir") || u.contains("/cas/login")
-    private fun isLmsDashboard(u: String) = u.contains("lmshome.aut.ac.ir") && u.contains("panel/home")
-    private fun isLmsCoursePage(u: String) = u.contains("lmshome.aut.ac.ir") && (u.contains("panel/myLesson") || u.contains("course/view.php"))
+    private fun isCasUrl(url: String) = Uri.parse(url).let {
+        it.scheme == "https" && it.host in setOf("accounts.aut.ac.ir", "cas.aut.ac.ir") &&
+            (it.path == "/cas" || it.path.orEmpty().startsWith("/cas/"))
+    }
+
+    private fun isLmsCoursePage(url: String) = LmsHomePage.path(url).let {
+        it?.startsWith("/panel/myLesson/") == true || it == "/course/view.php"
+    }
     private fun isNimaDashboard(u: String): Boolean {
         if (!u.startsWith("https://lms.aut.ac.ir")) return false
         if (u.contains("lmshome.aut.ac.ir")) return false
@@ -499,7 +517,8 @@ class AutoJoinService : Service() {
     private fun isLoginPage(u: String) = u.contains("login/index.php")
     private fun isBlankPage(u: String) = u == "about:blank"
 
-    private fun handlePageLoaded(url: String) {
+    private fun handlePageLoaded(url: String, pageFinished: Boolean = false) {
+        if (flowState == FlowState.IDLE || webView.url != url) return
         if (flowState == FlowState.IN_CLASS) {
             if (isLoginPage(url)) {
                 log("⚠️ Session expired during class!")
@@ -512,48 +531,50 @@ class AutoJoinService : Service() {
         if (isBlankPage(url)) return
 
         when {
+            LmsHomePage.path(url) == "/" -> {
+                if (flowState == FlowState.LMS_LANDING && lmsPageUrl == url) return
+                flowState = FlowState.LMS_LANDING
+                pollLmsPage(url, LmsHomePage.OPEN_LOGIN, onTimeout = { lmsPageTimedOut("ورود به سامانه") })
+            }
+            LmsHomePage.path(url)?.trimEnd('/') == "/login" -> {
+                if (flowState == FlowState.LMS_LOGIN && lmsPageUrl == url) return
+                flowState = FlowState.LMS_LOGIN
+                pollLmsPage(url, LmsHomePage.OPEN_SSO, onTimeout = { lmsPageTimedOut("the central SSO button") })
+            }
             isLoginPage(url) -> {
                 if (flowState == FlowState.WAITING_SSO_BUTTON) return
                 flowState = FlowState.WAITING_SSO_BUTTON
                 clickSsoButton()
             }
             isCasUrl(url) -> {
-                if (flowState == FlowState.ON_CAS_PAGE && casInjectedForUrl == url) return
+                if (!pageFinished || (flowState == FlowState.ON_CAS_PAGE && casInjectedForUrl == url)) return
                 flowState = FlowState.ON_CAS_PAGE
                 casInjectedForUrl = url
-                injectCasCredentials()
+                injectCasCredentials(url)
             }
-            isLmsDashboard(url) -> {
-                if (flowState == FlowState.LMS_DASHBOARD || flowState == FlowState.DISCOVERY_DASHBOARD) return
-                if (isDiscovering) {
-                    flowState = FlowState.DISCOVERY_DASHBOARD
-                    scrapeCourseLinksfromDashboard()
-                } else {
-                    flowState = FlowState.LMS_DASHBOARD
-                    if (activeSpec?.platform == "LMS") navigateToLmsCourse()
-                    else if (activeSpec?.platform == "NIMA") webView.loadUrl("https://lms.aut.ac.ir/")
+            LmsHomePage.path(url)?.trimEnd('/') in listOf("/panel/dashboard", "/panel/home") -> {
+                if (flowState == FlowState.LMS_DASHBOARD && lmsPageUrl == url) return
+                flowState = FlowState.LMS_DASHBOARD
+                cancelPendingReload()
+                when {
+                    isDiscovering || activeSpec?.platform == "LMS" -> readTermCourses(url)
+                    activeSpec?.platform == "NIMA" -> {
+                        lmsPageUrl = url
+                        webView.loadUrl("https://lms.aut.ac.ir/")
+                    }
+                    else -> pollLmsPage(url, LmsHomePage.READ_COURSES, onTimeout = {})
                 }
             }
             isNimaDashboard(url) -> {
-                if (flowState == FlowState.NIMA_DASHBOARD || flowState == FlowState.DISCOVERY_DASHBOARD) return
-                if (isDiscovering) {
-                    flowState = FlowState.DISCOVERY_DASHBOARD
-                    scrapeCourseLinksfromDashboard()
-                } else {
-                    flowState = FlowState.NIMA_DASHBOARD
-                    if (activeSpec?.platform == "NIMA") scanNimaOngoingMeetings()
-                    else if (activeSpec?.platform == "LMS") webView.loadUrl("https://lmshome.aut.ac.ir/")
-                }
+                if (flowState == FlowState.NIMA_DASHBOARD) return
+                flowState = FlowState.NIMA_DASHBOARD
+                if (activeSpec?.platform == "NIMA") scanNimaOngoingMeetings()
+                else if (isDiscovering || activeSpec?.platform == "LMS") webView.loadUrl(LmsHomePage.HOME)
             }
             isLmsCoursePage(url) -> {
-                if (flowState == FlowState.LMS_COURSE_PAGE || flowState == FlowState.DISCOVERY_SCRAPING_COURSE) return
-                if (isDiscovering) {
-                    flowState = FlowState.DISCOVERY_SCRAPING_COURSE
-                    scrapeScheduleFromCoursePage()
-                } else {
-                    flowState = FlowState.LMS_COURSE_PAGE
-                    scanLmsJoinButton()
-                }
+                if (flowState == FlowState.LMS_COURSE_PAGE || activeSpec == null) return
+                flowState = FlowState.LMS_COURSE_PAGE
+                scanLmsJoinButton()
             }
             isBbbPage(url) -> {
                 if (flowState == FlowState.LMS_BBB_JOINING || flowState == FlowState.IN_CLASS) return
@@ -577,20 +598,21 @@ class AutoJoinService : Service() {
         webView.evaluateJavascript(js, null)
     }
 
-    private fun injectCasCredentials() {
+    private fun injectCasCredentials(url: String) {
         val prefs = getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE)
-        val user = (prefs.getString("USERNAME", "") ?: "").replace("\\", "\\\\").replace("'", "\\'")
-        val pass = (prefs.getString("PASSWORD", "") ?: "").replace("\\", "\\\\").replace("'", "\\'")
+        val user = prefs.getString("USERNAME", "").orEmpty()
+        val pass = prefs.getString("PASSWORD", "").orEmpty()
         if (user.isEmpty() || pass.isEmpty()) return
 
         val js = """
         (function(){
+            if (location.href !== ${JSONObject.quote(url)}) return;
             var iv = setInterval(function(){
                 var uf = document.getElementById('username');
                 var pf = document.getElementById('password');
                 if (uf && pf) {
                     clearInterval(iv);
-                    uf.value = '$user'; pf.value = '$pass';
+                    uf.value = ${JSONObject.quote(user)}; pf.value = ${JSONObject.quote(pass)};
                     setTimeout(function(){
                         var sb = document.querySelector('input[name="submit"], button[type="submit"], input[type="submit"]');
                         if (sb) sb.click();
@@ -599,19 +621,6 @@ class AutoJoinService : Service() {
                 }
             }, 500);
         })();
-        """
-        webView.evaluateJavascript(js, null)
-    }
-
-    private fun navigateToLmsCourse() {
-        val spec = activeSpec ?: return
-        val safe = spec.name.replace("'", "\\'")
-        val js = """
-            (function(){var iv=setInterval(function(){
-            var links=document.querySelectorAll('a.course-link'),t=null;
-            for(var i=0;i<links.length;i++){ if(links[i].textContent.includes('$safe')){t=links[i];break;} }
-            if(t){clearInterval(iv); t.click(); }
-            },500);})();
         """
         webView.evaluateJavascript(js, null)
     }
@@ -890,7 +899,7 @@ class AutoJoinService : Service() {
     private fun parseSpecFromJson(json: String): ClassSpec {
         val o = JSONObject(json)
         val days = (0 until o.getJSONArray("days").length()).map { o.getJSONArray("days").getString(it) }
-        return ClassSpec(o.getString("name"), o.getString("startTime"), o.getString("endTime"), days, o.optString("platform", "LMS").uppercase())
+        return ClassSpec(o.getString("name"), o.getString("startTime"), o.getString("endTime"), days, o.optString("platform", "LMS").uppercase(), o.optString("url"))
     }
 
     fun resetWebSession() {
@@ -898,6 +907,8 @@ class AutoJoinService : Service() {
             webView.stopLoading(); CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush()
             webView.clearCache(true); webView.clearHistory(); webView.clearFormData(); WebStorage.getInstance().deleteAllData()
             flowState = FlowState.IDLE; activeSpec = null; refreshCount = 0; casInjectedForUrl = null; isDiscovering = false
+            lmsPageRequest++
+            mainHandler.removeCallbacks(discoveryTimeout)
             cancelPendingReload(); cancelClassEndTimer(); webView.loadUrl("about:blank")
         } catch (_: Exception) { }
     }

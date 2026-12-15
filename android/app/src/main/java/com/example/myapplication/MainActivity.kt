@@ -49,7 +49,6 @@ class MainActivity : AppCompatActivity() {
 
     // Discovery progress UI — now a MaterialCardView, use View as the common base type
     private lateinit var discoveryProgressSection: View
-    private lateinit var tvDiscoveryProgress: TextView
     private lateinit var btnCancelDiscovery: MaterialButton
 
     private val overlayPermissionLauncher = registerForActivityResult(
@@ -82,34 +81,15 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Discovery progress listener
-            autoJoinService?.discoveryProgressListener = { current, total, name ->
-                runOnUiThread {
-                    discoveryProgressSection.visibility = View.VISIBLE
-                    btnDiscoverClasses.isEnabled = false
-                    tvDiscoveryProgress.text = getString(R.string.discovery_progress, current, total)
+            autoJoinService?.discoveryCompleteListener = { count ->
+                discoveryProgressSection.visibility = View.GONE
+                btnDiscoverClasses.isEnabled = true
+                val message = when (count) {
+                    null -> getString(R.string.discovery_cancelled)
+                    0 -> getString(R.string.discovery_error)
+                    else -> getString(R.string.discovery_complete, count)
                 }
-            }
-
-            // Discovery complete listener
-            autoJoinService?.discoveryCompleteListener = { count, success ->
-                runOnUiThread {
-                    discoveryProgressSection.visibility = View.GONE
-                    btnDiscoverClasses.isEnabled = true
-                    if (success && count > 0) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            getString(R.string.discovery_complete, count),
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else if (!success) {
-                        Toast.makeText(
-                            this@MainActivity,
-                            R.string.discovery_cancelled,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             }
 
             // If discovery is already running when we connect, show progress
@@ -154,7 +134,6 @@ class MainActivity : AppCompatActivity() {
         btnManageClasses = findViewById(R.id.btnManageClasses)
         btnGoToClass = findViewById(R.id.btnGoToClass)
         discoveryProgressSection = findViewById(R.id.discoveryProgressSection)
-        tvDiscoveryProgress = findViewById(R.id.tvDiscoveryProgress)
         btnCancelDiscovery = findViewById(R.id.btnCancelDiscovery)
 
         updateCredentialStatusDisplay()
@@ -407,7 +386,6 @@ class MainActivity : AppCompatActivity() {
         super.onStop()
         if (isBound) {
             autoJoinService?.logUpdateListener = null
-            autoJoinService?.discoveryProgressListener = null
             autoJoinService?.discoveryCompleteListener = null
             autoJoinService?.attachToBackground()
             unbindService(connection)
