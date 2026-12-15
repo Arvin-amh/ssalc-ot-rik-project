@@ -1,133 +1,96 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/manageRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="#0A0E27"
-    android:fitsSystemWindows="false">
-
-    <!-- ── Top App Bar ── -->
-    <com.google.android.material.card.MaterialCardView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:cardCornerRadius="0dp"
-        app:cardElevation="0dp"
-        app:cardBackgroundColor="#141A33"
-        app:strokeWidth="0dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingStart="8dp"
-            android:paddingEnd="16dp"
-            android:paddingTop="12dp"
-            android:paddingBottom="12dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBack"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:padding="0dp"
-                app:icon="@drawable/ic_back"
-                app:iconGravity="textStart"
-                app:iconSize="20dp"
-                app:iconTint="#9FA8DA"
-                app:iconPadding="0dp"
-                app:cornerRadius="20dp"
-                android:backgroundTint="@android:color/transparent"
-                style="@style/Widget.MaterialComponents.Button.TextButton" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/manage_classes_title"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="#FFFFFF"
-                android:gravity="center"
-                android:layout_marginStart="4dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSaveSchedule"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:text="@string/btn_save"
-                android:textSize="13sp"
-                android:textColor="#FFFFFF"
-                android:backgroundTint="#3949AB"
-                app:icon="@drawable/ic_save"
-                app:iconGravity="textStart"
-                app:iconSize="16dp"
-                app:iconTint="#FFFFFF"
-                app:cornerRadius="10dp"
-                style="@style/Widget.MaterialComponents.Button" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#1F2746" />
+    android:background="@color/ui_canvas"
+    android:layoutDirection="rtl"
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
         android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingTop="14dp"
-        android:paddingBottom="10dp">
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp">
 
         <TextView
-            android:id="@+id/tvClassCount"
+            style="@style/UiTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="@string/no_classes_found"
-            android:textSize="13sp"
-            android:textColor="#8892B0" />
-    </LinearLayout>
+            android:accessibilityHeading="true"
+            android:text="@string/manage_classes_title" />
 
-    <!-- NEW: Add Manual Class Button -->
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnAddManualClass"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginBottom="8dp"
-        android:text="افزودن کلاس دستی"
-        android:textColor="#FFFFFF"
-        app:icon="@android:drawable/ic_input_add"
-        app:iconGravity="textStart"
-        app:iconTint="#FFFFFF"
-        app:strokeColor="#3949AB"
-        app:strokeWidth="1dp"
-        style="@style/Widget.MaterialComponents.Button.OutlinedButton" />
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBack"
+            style="@style/UiButton.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/btn_back" />
+    </LinearLayout>
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:paddingStart="16dp"
-        android:paddingEnd="16dp"
-        android:paddingBottom="20dp"
         android:clipToPadding="false"
-        android:overScrollMode="never">
+        android:paddingHorizontal="20dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="12dp">
 
         <LinearLayout
-            android:id="@+id/classListContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvClassCount"
+                style="@style/UiBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="14dp"
+                android:accessibilityLiveRegion="polite"
+                android:text="@string/no_classes_found" />
+
+            <LinearLayout
+                android:id="@+id/classListContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
     </ScrollView>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/ui_line" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/ui_surface"
+        android:orientation="horizontal"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="8dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnAddManualClass"
+            style="@style/UiButton.Outlined"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:text="@string/manage_add_action" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSaveSchedule"
+            style="@style/UiButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/manage_apply_action" />
+    </LinearLayout>
 </LinearLayout>
