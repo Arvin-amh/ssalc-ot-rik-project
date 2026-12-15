@@ -1,8 +1,11 @@
 package com.example.myapplication
 
 import android.content.res.Configuration
+import android.text.TextPaint
 import android.view.View
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.res.ResourcesCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.closeSoftKeyboard
@@ -41,6 +44,12 @@ class ClassEditorUiTest {
                         Configuration.UI_MODE_NIGHT_YES
                     } else Configuration.UI_MODE_NIGHT_NO
                     assertEquals(expected, it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+                    val join = it.findViewById<TextView>(R.id.btnGoToClass)
+                    val reference = TextPaint(join.paint).apply {
+                        typeface = ResourcesCompat.getFont(it, R.font.iran_sans_x)
+                    }
+                    val label = join.text.toString()
+                    assertEquals(reference.measureText(label), join.paint.measureText(label), 0.1f)
                     it.findViewById<View>(R.id.btnManageClasses).performClick()
                 }
                 val activate = activateVisibleButton()

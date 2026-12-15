@@ -16,7 +16,11 @@
         <item name="android:navigationBarColor">@color/ui_canvas</item>
         <item name="android:windowLightStatusBar">@bool/ui_light_bars</item>
         <item name="android:windowLightNavigationBar">@bool/ui_light_bars</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
+        <item name="textAppearanceBody1">@style/TextAppearance.MyApplication.Input</item>
+        <item name="textAppearanceBody2">@style/TextAppearance.MyApplication.Body</item>
+        <item name="textAppearanceButton">@style/TextAppearance.MyApplication.Button</item>
     </style>
 
     <style name="ThemeOverlay.MyApplication.Dialog" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
@@ -28,18 +32,42 @@
     </style>
 
     <style name="UiTitle" parent="TextAppearance.MaterialComponents.Headline5">
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
         <item name="android:textColor">@color/ui_ink</item>
         <item name="android:textStyle">bold</item>
     </style>
 
     <style name="UiHeading" parent="TextAppearance.MaterialComponents.Subtitle1">
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
         <item name="android:textColor">@color/ui_ink</item>
         <item name="android:textStyle">bold</item>
     </style>
 
-    <style name="UiBody" parent="TextAppearance.MaterialComponents.Body2">
+    <style name="UiBody" parent="TextAppearance.MyApplication.Body">
         <item name="android:textColor">@color/ui_muted</item>
         <item name="android:lineSpacingExtra">3dp</item>
+    </style>
+
+    <style name="TextAppearance.MyApplication.Input" parent="TextAppearance.MaterialComponents.Body1">
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
+    </style>
+
+    <style name="TextAppearance.MyApplication.Body" parent="TextAppearance.MaterialComponents.Body2">
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
+    </style>
+
+    <style name="TextAppearance.MyApplication.Button" parent="TextAppearance.MaterialComponents.Button">
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
+    </style>
+
+    <style name="TextAppearance.MyApplication.FieldLabel" parent="TextAppearance.MaterialComponents.Caption">
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
     </style>
 
     <style name="UiButton" parent="Widget.MaterialComponents.Button">
@@ -74,6 +102,9 @@
 
     <style name="UiField" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
         <item name="boxStrokeColor">@color/ui_field_stroke</item>
+        <item name="hintTextAppearance">@style/TextAppearance.MyApplication.FieldLabel</item>
+        <item name="errorTextAppearance">@style/TextAppearance.MyApplication.FieldLabel</item>
+        <item name="errorTextColor">@color/ui_error</item>
         <item name="boxCornerRadiusTopStart">12dp</item>
         <item name="boxCornerRadiusTopEnd">12dp</item>
         <item name="boxCornerRadiusBottomStart">12dp</item>
@@ -86,6 +117,8 @@
         <item name="android:layout_weight">1</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:textColor">@color/ui_ink</item>
+        <item name="fontFamily">@font/iran_sans_x</item>
+        <item name="android:fontFamily">@font/iran_sans_x</item>
         <item name="useMaterialThemeColors">true</item>
     </style>
 

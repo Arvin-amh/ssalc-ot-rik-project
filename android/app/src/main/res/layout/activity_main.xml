@@ -201,6 +201,7 @@
                             android:id="@+id/etUsername"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:textAppearance="@style/TextAppearance.MyApplication.Input"
                             android:inputType="text"
                             android:textDirection="ltr"
                             android:imeOptions="actionNext" />
