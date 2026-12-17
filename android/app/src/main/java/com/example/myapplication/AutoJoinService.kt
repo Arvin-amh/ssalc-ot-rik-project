@@ -57,6 +57,8 @@ class AutoJoinService : Service() {
     private val maxRefreshes = 30
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val discoveryAfterReset = Runnable { startDiscoveryFlow() }
+    private var destroyed = false
     private var pendingReloadRunnable: Runnable? = null
     private var pendingClassEndRunnable: Runnable? = null
     private var casInjectedForUrl: String? = null
@@ -110,10 +112,15 @@ class AutoJoinService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when {
+            intent?.getBooleanExtra("RESET_SESSION", false) == true -> {
+                resetWebSession()
+                if (intent.getBooleanExtra("DISCOVER_CLASSES", false)) {
+                    mainHandler.postDelayed(discoveryAfterReset, 1_500L)
+                }
+            }
             intent?.getBooleanExtra("DISCOVER_CLASSES", false) == true -> {
                 if (!isDiscovering) startDiscoveryFlow()
             }
-            intent?.getBooleanExtra("RESET_SESSION", false) == true -> resetWebSession()
             intent?.getBooleanExtra("CANCEL_DISCOVERY", false) == true -> cancelDiscovery()
             intent?.getBooleanExtra("RELOAD_SCHEDULE", false) == true -> {
                 loadSchedule(); registerAlarms()
@@ -137,15 +144,16 @@ class AutoJoinService : Service() {
     }
 
     override fun onDestroy() {
-        super.onDestroy()
-        releaseWakeLock()
+        destroyed = true
         alarmTimers.forEach { it.cancel() }
-        cancelPendingReload()
-        cancelClassEndTimer()
-        if (isWebViewInBackground) try { windowManager.removeView(webView) } catch (_: Exception) {}
+        mainHandler.removeCallbacksAndMessages(null)
+        releaseWakeLock()
         lmsPageRequest++
-        mainHandler.removeCallbacks(discoveryTimeout)
+        webView.stopLoading()
+        detachWebViewSafely()
         webView.destroy()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
     }
 
     private fun loadSchedule() {
@@ -177,6 +185,7 @@ class AutoJoinService : Service() {
                 for (spec in schedule) {
                     if (today !in spec.days || spec.startTime != nowStr) continue
                     mainHandler.post {
+                        if (destroyed) return@post
                         if (flowState != FlowState.IDLE) forceResetAndJoin(spec)
                         else startJoinFlow(spec)
                     }
@@ -308,6 +317,7 @@ class AutoJoinService : Service() {
     }
 
     private fun startDiscoveryFlow() {
+        mainHandler.removeCallbacks(discoveryAfterReset)
         val prefs = getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE)
         if (prefs.getString("USERNAME", "").isNullOrEmpty()) return
 
@@ -324,6 +334,7 @@ class AutoJoinService : Service() {
     }
 
     fun cancelDiscovery() {
+        mainHandler.removeCallbacks(discoveryAfterReset)
         if (!isDiscovering) return
         isDiscovering = false; flowState = FlowState.IDLE; releaseWakeLock()
         lmsPageRequest++
@@ -914,6 +925,7 @@ class AutoJoinService : Service() {
     }
 
     fun resetWebSession() {
+        mainHandler.removeCallbacks(discoveryAfterReset)
         try {
             webView.stopLoading(); CookieManager.getInstance().removeAllCookies(null); CookieManager.getInstance().flush()
             webView.clearCache(true); webView.clearHistory(); webView.clearFormData(); WebStorage.getInstance().deleteAllData()

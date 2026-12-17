@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
 
     private var autoJoinService: AutoJoinService? = null
     private var isBound = false
+    private var hasServiceBinding = false
 
     private lateinit var webViewContainer: FrameLayout
     private lateinit var portalCard: View
@@ -148,6 +149,11 @@ class MainActivity : AppCompatActivity() {
 
         updateCredentialStatusDisplay()
 
+        findViewById<View>(R.id.btnExit).setOnClickListener {
+            stopService(Intent(this, AutoJoinService::class.java))
+            finishAndRemoveTask()
+        }
+
         btnShowCredentials.setOnClickListener { authenticateAndShowCredentials() }
 
         btnSave.setOnClickListener {
@@ -170,24 +176,12 @@ class MainActivity : AppCompatActivity() {
                 .putString("PASSWORD", pass)
                 .apply()
 
-            // If credentials changed, reset the LMS web session
             if (oldUser != user || oldPass != pass) {
-                // 1. Reset the existing web session (clears cookies, cache, state)
-                val resetIntent = Intent(this, AutoJoinService::class.java).apply {
+                startService(Intent(this, AutoJoinService::class.java).apply {
                     putExtra("RESET_SESSION", true)
-                }
-                startService(resetIntent)
-
-                // 2. After a short delay, start discovery for the new user's classes
-                //    (delay gives the WebView time to finish clearing before loading new URLs)
-                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                    val discoverIntent = Intent(this, AutoJoinService::class.java).apply {
-                        putExtra("DISCOVER_CLASSES", true)
-                    }
-                    startService(discoverIntent)
-                    showDiscoveryProgress(true)
-                }, 1500L)
-
+                    putExtra("DISCOVER_CLASSES", true)
+                })
+                showDiscoveryProgress(true)
             }
 
             hideCredentialInputs()
@@ -395,20 +389,22 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         if (Settings.canDrawOverlays(this)) {
             Intent(this, AutoJoinService::class.java).also {
-                bindService(it, connection, Context.BIND_AUTO_CREATE)
+                hasServiceBinding = bindService(it, connection, Context.BIND_AUTO_CREATE)
             }
         }
     }
 
     override fun onStop() {
         super.onStop()
-        if (isBound) {
+        if (hasServiceBinding) {
             autoJoinService?.logUpdateListener = null
             autoJoinService?.portalPageListener = null
             autoJoinService?.discoveryCompleteListener = null
             autoJoinService?.attachToBackground()
             unbindService(connection)
+            hasServiceBinding = false
             isBound = false
+            autoJoinService = null
         }
     }
 }

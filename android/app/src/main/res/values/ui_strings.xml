@@ -1,5 +1,6 @@
 <resources>
     <string name="home_title">کلاس‌های دانشگاه</string>
+    <string name="home_exit">خروج از برنامه و توقف فعالیت پس‌زمینه</string>
     <string name="home_join_heading">کلاس فعال</string>
     <string name="home_join_description">اگر کلاسی در برنامه‌تان در حال برگزاری باشد، برنامه وارد آن می‌شود.</string>
     <string name="home_join_action">پیوستن به کلاس</string>
