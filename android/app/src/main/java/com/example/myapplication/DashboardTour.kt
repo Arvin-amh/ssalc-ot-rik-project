@@ -42,7 +42,7 @@ internal class DashboardTour(
         Step(R.id.btnExit, R.string.tour_exit_title, R.string.tour_exit_body),
         Step(R.id.btnDiscoverClasses, R.string.btn_discover_classes, R.string.tour_discover_body),
         Step(R.id.btnManageClasses, R.string.btn_manage_classes, R.string.tour_manage_body),
-        Step(R.id.credentialHeader, R.string.credential_title, R.string.tour_credentials_body)
+        Step(R.id.credentialHeader, R.string.tour_credentials_title, R.string.tour_credentials_body)
     )
 
     var stepIndex = initialStep.coerceIn(steps.indices)
