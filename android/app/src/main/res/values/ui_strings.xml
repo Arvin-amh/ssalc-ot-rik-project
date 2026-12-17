@@ -1,6 +1,16 @@
 <resources>
     <string name="home_title">کلاس‌های دانشگاه</string>
     <string name="home_exit">خروج از برنامه و توقف فعالیت پس‌زمینه</string>
+    <string name="tour_overview_title">راهنمای شروع</string>
+    <string name="tour_overview_body">اطلاعات ورود را ذخیره کنید و برنامهٔ کلاس‌ها را دریافت کنید. برنامه طبق زمان‌بندی کلاس‌های فعال را در پس‌زمینه بررسی می‌کند. برای ورود دستی به کلاس فعال، «پیوستن به کلاس» را بزنید.</string>
+    <string name="tour_exit_title">دکمهٔ خروج</string>
+    <string name="tour_exit_body">با زدن دکمهٔ پاور، برنامه بسته می‌شود و کلاس‌یابی و ورود خودکار در پس‌زمینه متوقف می‌شوند. با باز کردن دوبارهٔ برنامه، بررسی برنامهٔ کلاس‌ها از سر گرفته می‌شود.</string>
+    <string name="tour_discover_body">بعد از ذخیرهٔ اطلاعات ورود، «کلاس‌یابی» را بزنید تا درس‌ها و ساعت برگزاری آن‌ها از سامانهٔ دانشگاه دریافت شوند.</string>
+    <string name="tour_manage_body">کلاس‌ها را بررسی کنید، ساعت یا سامانهٔ برگزاری را تغییر دهید و کلاس‌ها را فعال یا غیرفعال کنید. سپس «اعمال برنامه» را بزنید.</string>
+    <string name="tour_credentials_body">نام کاربری و رمز عبور دانشگاه را اینجا ذخیره کنید تا برنامه بتواند به سامانه وارد شود.</string>
+    <string name="tour_skip">رد کردن</string>
+    <string name="tour_next">بعدی</string>
+    <string name="tour_done">پایان</string>
     <string name="home_join_heading">کلاس فعال</string>
     <string name="home_join_description">اگر کلاسی در برنامه‌تان در حال برگزاری باشد، برنامه وارد آن می‌شود.</string>
     <string name="home_join_action">پیوستن به کلاس</string>

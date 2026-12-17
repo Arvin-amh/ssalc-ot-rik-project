@@ -37,6 +37,9 @@ class MainActivity : AppCompatActivity() {
     private var autoJoinService: AutoJoinService? = null
     private var isBound = false
     private var hasServiceBinding = false
+    private var dashboardTour: DashboardTour? = null
+    private var restoredTourStep = 0
+    private var waitingForOverlayPermission = false
 
     private lateinit var webViewContainer: FrameLayout
     private lateinit var portalCard: View
@@ -64,11 +67,13 @@ class MainActivity : AppCompatActivity() {
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { _ ->
+        waitingForOverlayPermission = false
         if (Settings.canDrawOverlays(this)) {
             startAutoJoinService()
         } else {
             Toast.makeText(this, R.string.permission_required, Toast.LENGTH_LONG).show()
         }
+        showFirstRunTour()
     }
 
     private val connection = object : ServiceConnection {
@@ -116,6 +121,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        restoredTourStep = savedInstanceState?.getInt("dashboardTourStep") ?: 0
 
         val mainLayout = findViewById<View>(R.id.main)
         ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { v, insets ->
@@ -267,6 +273,32 @@ class MainActivity : AppCompatActivity() {
         updateCredentialStatusDisplay()
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        showFirstRunTour()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        dashboardTour?.let { outState.putInt("dashboardTourStep", it.stepIndex) }
+    }
+
+    private fun showFirstRunTour() {
+        if (isFinishing || waitingForOverlayPermission || dashboardTour != null) return
+        val preferences = getSharedPreferences("DashboardTour", Context.MODE_PRIVATE)
+        if (preferences.getBoolean("completed", false)) return
+
+        val dashboard = findViewById<ScrollView>(R.id.main)
+        val tour = DashboardTour(this, dashboard, restoredTourStep) {
+            preferences.edit().putBoolean("completed", true).apply()
+            dashboardTour = null
+        }
+        dashboardTour = tour
+        addContentView(tour, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+    }
+
     private fun showDiscoveryProgress(active: Boolean) {
         discoveryProgressSection.visibility = if (active) View.VISIBLE else View.GONE
         btnDiscoverClasses.isEnabled = !active
@@ -370,6 +402,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkOverlayPermissionAndStartService() {
         if (!Settings.canDrawOverlays(this)) {
+            waitingForOverlayPermission = true
             overlayPermissionLauncher.launch(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri())
             )
