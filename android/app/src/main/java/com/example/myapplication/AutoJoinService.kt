@@ -46,7 +46,6 @@ class AutoJoinService : Service() {
         ON_CAS_PAGE,
         LMS_DASHBOARD,
         LMS_COURSE_PAGE,
-        LMS_BBB_JOINING,
         IN_CLASS,
         NIMA_DASHBOARD,
     }
@@ -344,23 +343,27 @@ class AutoJoinService : Service() {
         discoveryCompleteListener?.invoke(null)
     }
 
-    private fun pollLmsPage(
+    private fun pollPage(
         url: String,
         action: String,
         onTimeout: () -> Unit,
+        timeoutMs: Long = 20_000L,
+        matchesPage: (String) -> Boolean = { it == url },
         onResult: (String) -> Unit = {}
     ) {
         val request = ++lmsPageRequest
         lmsPageUrl = url
         val state = flowState
-        val deadline = SystemClock.uptimeMillis() + 20_000L
-        val script = LmsHomePage.script(url, action)
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
 
-        fun isCurrent() = request == lmsPageRequest && state == flowState && webView.url == url
+        fun currentUrl(): String? {
+            if (request != lmsPageRequest || state != flowState) return null
+            return webView.url?.takeIf(matchesPage)
+        }
         fun poll() {
-            if (!isCurrent()) return
-            webView.evaluateJavascript(script) { result ->
-                if (!isCurrent()) return@evaluateJavascript
+            val page = currentUrl() ?: return
+            webView.evaluateJavascript(LmsHomePage.script(page, action)) { result ->
+                if (currentUrl() == null) return@evaluateJavascript
                 when {
                     result != null && result != "null" -> onResult(result)
                     SystemClock.uptimeMillis() >= deadline -> onTimeout()
@@ -372,7 +375,7 @@ class AutoJoinService : Service() {
     }
 
     private fun readTermCourses(url: String) {
-        pollLmsPage(url, LmsHomePage.READ_COURSES, onTimeout = { lmsPageTimedOut("term courses") }) { result ->
+        pollPage(url, LmsHomePage.READ_COURSES, onTimeout = { lmsPageTimedOut("term courses") }) { result ->
             val rows = JSONArray(result)
             val courses = (0 until rows.length()).mapNotNull { index ->
                 val row = rows.getJSONObject(index)
@@ -390,7 +393,7 @@ class AutoJoinService : Service() {
                 }
                 finishDiscovery(classes)
             } else {
-                val spec = activeSpec ?: return@pollLmsPage
+                val spec = activeSpec ?: return@pollPage
                 val name = ClassDiscoveryManager.normalizePersian(spec.name)
                 val candidates = courses.filter { (courseName, courseUrl, _) ->
                     if (spec.url.isNotBlank()) courseUrl == spec.url
@@ -404,9 +407,9 @@ class AutoJoinService : Service() {
                 val course = candidates.singleOrNull() ?: matchingTime.singleOrNull()
                 if (course == null) {
                     lmsPageTimedOut("a unique course for ${spec.name}")
-                    return@pollLmsPage
+                    return@pollPage
                 }
-                pollLmsPage(url, LmsHomePage.openCourse(course.second), onTimeout = {
+                pollPage(url, LmsHomePage.openCourse(course.second), onTimeout = {
                     lmsPageTimedOut("the view button for ${spec.name}")
                 })
             }
@@ -534,7 +537,7 @@ class AutoJoinService : Service() {
         if (u.contains("lmshome.aut.ac.ir")) return false
         return u.contains("users-panel") || u.contains("dashboard") || u.contains("announcements-list") || u.contains("panel") || u.trimEnd('/') == "https://lms.aut.ac.ir"
     }
-    private fun isBbbPage(u: String) = u.contains("html5client") || u.contains("bigbluebutton")
+    private fun isBbbPage(url: String) = "html5client" in Uri.parse(url).pathSegments
     private fun isLoginPage(u: String) = u.contains("login/index.php")
     private fun isBlankPage(u: String) = u == "about:blank"
 
@@ -555,12 +558,12 @@ class AutoJoinService : Service() {
             LmsHomePage.path(url) == "/" -> {
                 if (flowState == FlowState.LMS_LANDING && lmsPageUrl == url) return
                 flowState = FlowState.LMS_LANDING
-                pollLmsPage(url, LmsHomePage.OPEN_LOGIN, onTimeout = { lmsPageTimedOut("ورود به سامانه") })
+                pollPage(url, LmsHomePage.OPEN_LOGIN, onTimeout = { lmsPageTimedOut("ورود به سامانه") })
             }
             LmsHomePage.path(url)?.trimEnd('/') == "/login" -> {
                 if (flowState == FlowState.LMS_LOGIN && lmsPageUrl == url) return
                 flowState = FlowState.LMS_LOGIN
-                pollLmsPage(url, LmsHomePage.OPEN_SSO, onTimeout = { lmsPageTimedOut("the central SSO button") })
+                pollPage(url, LmsHomePage.OPEN_SSO, onTimeout = { lmsPageTimedOut("the central SSO button") })
             }
             isLoginPage(url) -> {
                 if (flowState == FlowState.WAITING_SSO_BUTTON) return
@@ -583,7 +586,7 @@ class AutoJoinService : Service() {
                         lmsPageUrl = url
                         webView.loadUrl("https://lms.aut.ac.ir/")
                     }
-                    else -> pollLmsPage(url, LmsHomePage.READ_COURSES, onTimeout = {})
+                    else -> pollPage(url, LmsHomePage.READ_COURSES, onTimeout = {})
                 }
             }
             isNimaDashboard(url) -> {
@@ -598,10 +601,9 @@ class AutoJoinService : Service() {
                 scanLmsJoinButton()
             }
             isBbbPage(url) -> {
-                if (flowState == FlowState.LMS_BBB_JOINING || flowState == FlowState.IN_CLASS) return
-                flowState = FlowState.LMS_BBB_JOINING
+                flowState = FlowState.IN_CLASS
                 cancelPendingReload()
-                joinBbbListenOnly()
+                joinBbbListenOnly(url)
             }
         }
     }
@@ -819,36 +821,24 @@ class AutoJoinService : Service() {
         mainHandler.postDelayed(r, 60_000L)
     }
 
-    private fun joinBbbListenOnly() {
-        val js = """
-            (function(){
-                window._autBbbWaitingForModal = false;
-                setInterval(function(){
-                    var noAudioIcon = document.querySelector('.icon-bbb-no_audio');
-                    if (noAudioIcon) {
-                        var listenBtn = document.querySelector('button[aria-label="تنها شنونده"]') || document.querySelector('button[aria-label="Listen only"]');
-                        if (listenBtn && !listenBtn.disabled) {
-                            listenBtn.click();
-                            window._autBbbWaitingForModal = false; 
-                            return;
-                        }
-                        var joinAudioBtn = noAudioIcon.closest('button') || noAudioIcon.closest('span');
-                        if (joinAudioBtn && !joinAudioBtn.disabled && !window._autBbbWaitingForModal) {
-                            joinAudioBtn.click();
-                            window._autBbbWaitingForModal = true;
-                            setTimeout(function() { window._autBbbWaitingForModal = false; }, 5000);
-                        }
-                    } else { window._autBbbWaitingForModal = false; }
-                }, 2500);
-            })();
-        """
-        webView.evaluateJavascript(js) {
-            flowState = FlowState.IN_CLASS
-            activeSpec?.let { spec ->
-                updateNotification("📚 In class: ${spec.name} (until ${spec.endTime})")
-                scheduleClassEndTimer(spec)
-                log("✅ IN_CLASS: '${spec.name}' until ${spec.endTime}")
+    private fun joinBbbListenOnly(url: String) {
+        activeSpec?.let { spec ->
+            updateNotification("📚 In class: ${spec.name} (until ${spec.endTime})")
+            scheduleClassEndTimer(spec)
+            log("✅ IN_CLASS: '${spec.name}' until ${spec.endTime}")
+        }
+        val origin = Uri.parse(url)
+        pollPage(
+            url,
+            BbbAudioPage.CONNECT_AUDIO,
+            onTimeout = { log("BBB: Audio connection could not be confirmed.") },
+            timeoutMs = 90_000L,
+            matchesPage = { candidate ->
+                val page = Uri.parse(candidate)
+                page.scheme == origin.scheme && page.authority == origin.authority && isBbbPage(candidate)
             }
+        ) {
+            log("✅ BBB: Audio connected.")
         }
     }
 

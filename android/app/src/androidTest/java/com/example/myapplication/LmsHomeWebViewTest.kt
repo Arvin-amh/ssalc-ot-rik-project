@@ -47,6 +47,84 @@ class LmsHomeWebViewTest {
     }
 
     @Test
+    fun opensBbbAudioAndConfirmsWithNoMicrophoneSelected() {
+        val url = "https://bbb.example.test/html5client/join"
+        withPage(
+            url,
+            """
+                <button id="open" aria-label="پیوستن به صدا"
+                    onclick="document.querySelector('[role=dialog]').hidden = false; this.hidden = true"></button>
+                <div role="dialog" data-test="audioModal" hidden>
+                    <div data-test="audioSettingsModal">
+                        <select id="inputDeviceSelector" onchange="document.querySelector('#join').disabled = false">
+                            <option value="device">Microphone</option>
+                            <option value="listen-only">بدون میکروفون (فقط گوش کردن)</option>
+                        </select>
+                    </div>
+                    <button id="join" data-test="joinEchoTestButton" disabled onclick="
+                        this.closest('[role=dialog]').hidden = true;
+                        document.querySelector('#leave').hidden = false;
+                    ">پیوستن به صدا</button>
+                </div>
+                <button id="leave" data-test="audioDropdownMenu" hidden></button>
+            """.trimIndent()
+        ) { view ->
+            val connect = LmsHomePage.script(url, BbbAudioPage.CONNECT_AUDIO)
+            assertEquals("null", evaluate(view, connect))
+            assertEquals("false", evaluate(view, "document.querySelector('[role=dialog]').hidden"))
+            assertEquals("null", evaluate(view, connect))
+            assertEquals("\"listen-only\"", evaluate(view, "document.querySelector('select').value"))
+            assertEquals("null", evaluate(view, connect))
+            assertEquals("true", evaluate(view, connect))
+        }
+    }
+
+    @Test
+    fun joinsLegacyBbbListenOnlyWhenAudioDialogOpensAutomatically() {
+        val url = "https://bbb.example.test/html5client/join"
+        withPage(
+            url,
+            """
+                <div role="dialog">
+                    <button aria-label="Microphone" onclick="window.microphone = true">Microphone</button>
+                    <button aria-label="تنها شنونده" data-test="listenOnlyBtn"
+                        onclick="window.listenOnly = true">تنها شنونده</button>
+                </div>
+            """.trimIndent()
+        ) { view ->
+            val connect = LmsHomePage.script(url, BbbAudioPage.CONNECT_AUDIO)
+            assertEquals("null", evaluate(view, connect))
+            assertEquals("true", evaluate(view, "window.listenOnly"))
+            assertEquals("null", evaluate(view, "window.microphone"))
+        }
+    }
+
+    @Test
+    fun usesListenOnlyWhenTheBbbMicrophoneFails() {
+        val url = "https://bbb.example.test/html5client/join"
+        withPage(
+            url,
+            """
+                <button data-test="joinAudio" onclick="window.joinToolbarClicked = true">پیوستن به صدا</button>
+                <div role="dialog" data-test="audioModal">
+                    <p>NotReadableError</p>
+                    <button onclick="window.micRetry = true">دوباره امتحان کنید</button>
+                    <button data-test="helpListenOnlyBtn" onclick="window.audioRetry = (window.audioRetry ?? 0) + 1">
+                        تنها شنونده
+                    </button>
+                </div>
+            """.trimIndent()
+        ) { view ->
+            val connect = LmsHomePage.script(url, BbbAudioPage.CONNECT_AUDIO)
+            assertEquals("null", evaluate(view, connect))
+            assertEquals("null", evaluate(view, connect))
+            assertEquals("1", evaluate(view, "window.audioRetry"))
+            assertEquals("null", evaluate(view, "window.micRetry"))
+            assertEquals("null", evaluate(view, "window.joinToolbarClicked"))
+        }
+    }
+
+    @Test
     fun dismissesTutorialAndOpensTheRequestedCourseGroup() {
         val url = LmsHomePage.HOME + "panel/dashboard"
         val secondCourse = LmsHomePage.HOME + "panel/myLesson/4051/3106183/02"
