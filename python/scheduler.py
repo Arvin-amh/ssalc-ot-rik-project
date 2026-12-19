@@ -1,4 +1,5 @@
 # scheduler.py
+import argparse
 import asyncio
 import yaml
 import datetime
@@ -15,15 +16,15 @@ STATE_PATH_LMS  = Path("state.json")
 STATE_PATH_NIMA = Path("state_nima.json")
 
 
-def run_async(coro):
-    asyncio.run(coro)
+def run_join(spec: ClassSpec, headless: bool) -> None:
+    asyncio.run(join_class(spec, max_wait_minutes=15, headless=headless))
 
 
 def _needs_login(state_path: Path) -> bool:
     return not state_path.exists()
 
 
-async def _bootstrap_logins(classes: list) -> None:
+async def _bootstrap_logins(classes: list, headless: bool) -> None:
     """
     Called once at startup. For each platform (LMS / NIMA) that is used
     by at least one class, ensures a valid state file exists.
@@ -34,23 +35,27 @@ async def _bootstrap_logins(classes: list) -> None:
 
     if needs_lms and _needs_login(STATE_PATH_LMS):
         print("🔑 [Startup] LMS state file missing — logging in to LMS...")
-        await do_login_lms(headless=False)
+        await do_login_lms(headless=headless)
         print("✅ [Startup] LMS login complete.")
 
     if needs_nima and _needs_login(STATE_PATH_NIMA):
         print("🔑 [Startup] NIMA state file missing — logging in to NIMA...")
-        await do_login_nima(headless=False)
+        await do_login_nima(headless=headless)
         print("✅ [Startup] NIMA login complete.")
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Run the AUT class scheduler.")
+    parser.add_argument("--headless", action="store_true", help="Run Chromium without a window")
+    args = parser.parse_args()
+
     with open("schedule.yaml", "r", encoding="utf-8") as f:
         data = yaml.safe_load(f)
 
     classes = data["classes"]
 
     # ── Startup: make sure we are logged in to every required platform ────────
-    asyncio.run(_bootstrap_logins(classes))
+    asyncio.run(_bootstrap_logins(classes, args.headless))
 
     # ── Build the scheduler ───────────────────────────────────────────────────
     tehran_tz = pytz.timezone("Asia/Tehran")
@@ -86,12 +91,12 @@ def main():
                 f"Joining immediately..."
             )
             sched.add_job(
-                run_async,
+                run_join,
                 trigger=DateTrigger(
                     run_date=now + datetime.timedelta(seconds=2),
                     timezone=tehran_tz,
                 ),
-                args=[join_class(spec, max_wait_minutes=15, headless=False)],
+                args=[spec, args.headless],
                 id=f"{course_name}_immediate",
             )
 
@@ -99,11 +104,11 @@ def main():
         for day in days:
             job_id = f"{course_name}_{day}_{start_time}"
             sched.add_job(
-                run_async,
+                run_join,
                 trigger=CronTrigger(
-                    day_of_week=day, hour=hour, minute=minute
+                    day_of_week=day, hour=hour, minute=minute, timezone=tehran_tz
                 ),
-                args=[join_class(spec, max_wait_minutes=15, headless=False)],
+                args=[spec, args.headless],
                 id=job_id,
                 max_instances=1,
             )

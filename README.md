@@ -35,6 +35,29 @@ An Android automation application built with Kotlin (and python for desktop user
 2. Install the app on your Android device.
 3. Grant the **"Display over other apps"** (Overlay) permission when prompted.
 
+## Docker runner
+
+Run the Python scheduler in a Linux container on a Linux host or on Windows with Docker Desktop set to Linux containers.
+
+1. Copy `schedule.example.yaml` to `schedule.yaml`. Set each course name as it appears in the portal, choose `LMS` or `NIMA`, and enter the days and quoted start and end times in Tehran time.
+2. Create a local `.env` file next to `compose.yaml` with your AUT credentials. Use single quotes for Compose to preserve literal dollar signs.
+
+   ```dotenv
+   LMS_USERNAME='your-student-id'
+   LMS_PASSWORD='your-password'
+   ```
+
+3. Run these commands from the repository root.
+
+   ```sh
+   docker compose up -d --build
+   docker compose logs -f class-runner
+   ```
+
+The scheduler runs headlessly and keeps its login sessions in the `class-sessions` Docker volume. It starts again when Docker starts. After editing the schedule, run `docker compose restart class-runner`. After changing credentials, run `docker compose up -d` to recreate the container. Stop it with `docker compose stop`.
+
+This image has no browser UI or audio output to your desktop. Use the existing desktop runner when you need to watch or listen on that machine, and follow the project's active-attendance terms below.
+
 ## Usage
 
 1. **Enter Credentials**: Enter your AUT Portal Student ID and Password.

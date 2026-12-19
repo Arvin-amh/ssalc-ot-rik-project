@@ -1,0 +1,15 @@
+services:
+  class-runner:
+    build: .
+    init: true
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      LMS_USERNAME: ${LMS_USERNAME:?Set LMS_USERNAME in .env}
+      LMS_PASSWORD: ${LMS_PASSWORD:?Set LMS_PASSWORD in .env}
+    volumes:
+      - class-sessions:/data
+      - ./schedule.yaml:/data/schedule.yaml:ro
+
+volumes:
+  class-sessions:
