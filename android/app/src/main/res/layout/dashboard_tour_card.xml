@@ -40,7 +40,21 @@
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
+                android:minWidth="0dp"
                 android:text="@string/tour_skip" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/tourPrevious"
+                style="@style/UiButton.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                android:minWidth="0dp"
+                android:paddingHorizontal="4dp"
+                android:text="@string/tour_previous" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/tourNext"
@@ -48,6 +62,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:minWidth="0dp"
                 android:text="@string/tour_next" />
         </LinearLayout>
     </LinearLayout>

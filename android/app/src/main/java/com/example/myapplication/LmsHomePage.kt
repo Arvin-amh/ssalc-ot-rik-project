@@ -70,9 +70,75 @@ internal object LmsHomePage {
         return true;
     """
 
-    fun script(url: String, action: String) = """
+    fun joinSession(spec: ClassSpec) = """
+        const nima = ${spec.platform == "NIMA"};
+        const normalize = text => text.replace(/[۰-۹٠-٩]/g,
+            digit => digit.charCodeAt(0) - (digit >= '۰' ? '۰' : '٠').charCodeAt(0))
+            .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/[\s\u200c\u200e\u200f]+/g, ' ').trim();
+        const start = ${JSONObject.quote(spec.startTime)};
+        const name = normalize(${JSONObject.quote(spec.name)}).slice(0, 8);
+        const matchesStart = element => Array.from(normalize(element.textContent)
+            .matchAll(/(?:^|[^\d])(\d{1,2}:\d{2})(?:\s*(?:[-‐‑–—−]|تا)\s*\d{1,2}:\d{2})?/g))
+            .some(match => match[1].padStart(5, '0') === start);
+        const matchesSession = element => matchesStart(element) && (!nima || normalize(element.textContent).includes(name));
+        const selector = 'button, a, [role="button"], input[type="submit"]';
+        const joinLabel = control => normalize((control.matches('input') ? control.value : label(control)) ||
+            control.getAttribute('aria-label') || '');
+        const isLive = control => /^در حال برگزاری\s*[-–—]\s*ورود$/.test(joinLabel(control));
+        const isJoin = control => isLive(control) ||
+            /^(ورود|ورود به جلسه بیگبلوباتن)$/.test(joinLabel(control)) ||
+            (nima && control.matches('button[name="join"]'));
+        const enabled = control => visible(control) && !control.matches(':disabled, .p-disabled, [aria-disabled="true"]');
+        const clickJoin = controls => {
+            const available = controls.filter(enabled);
+            const control = available.find(isLive) || available[0];
+            if (!control) return null;
+            control.click();
+            return true;
+        };
+        const controlsIn = element => Array.from(element.querySelectorAll(selector)).filter(isJoin);
+
+        const rows = Array.from(document.querySelectorAll('tr:not(.child)')).filter(matchesSession).map(row => {
+            const child = row.nextElementSibling;
+            const details = child?.classList.contains('child') ? child : null;
+            const buttons = controlsIn(row).concat(details ? controlsIn(details) : []);
+            return { row, details, buttons };
+        });
+        const cardButtons = controlsIn(document).filter(control => {
+            if (control.closest('tr') || !enabled(control)) return false;
+            for (let section = control.parentElement; section && section !== document.body; section = section.parentElement) {
+                if (controlsIn(section).length > 1) return false;
+                if (matchesSession(section)) return true;
+            }
+            return false;
+        });
+        if (clickJoin(rows.flatMap(({ buttons }) => buttons).concat(cardButtons))) return true;
+
+        for (const { row, details, buttons } of rows) {
+            if (!nima && !buttons.length && !/هنوز (?:شروع|برگزار) نشده/.test(normalize(row.textContent))) {
+                const form = row.querySelector('form[action*="join"]') || details?.querySelector('form[action*="join"]');
+                if (form) {
+                    form.submit();
+                    return true;
+                }
+            }
+            const expand = row.querySelector('.dtr-control, td[tabindex="0"], td.sorting_1');
+            if (!details && expand && !expand.dataset.autExpanded) {
+                expand.dataset.autExpanded = 'true';
+                expand.click();
+            }
+        }
+
+        return null;
+    """
+
+    fun script(url: String, action: String, matchBbbOrigin: Boolean = false) = """
         (() => {
-            if (location.href !== ${JSONObject.quote(url)}) return null;
+            const expected = ${JSONObject.quote(url)};
+            if ($matchBbbOrigin) {
+                if (location.origin !== new URL(expected).origin ||
+                        !(${BbbAudioPage.matchesClientLocation})) return null;
+            } else if (location.href !== expected) return null;
             $controls
             $action
         })()

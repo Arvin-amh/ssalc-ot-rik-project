@@ -31,6 +31,24 @@
                 android:text="@string/home_title" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShowTour"
+                style="@style/UiButton.Text"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/tour_overview_title"
+                android:insetLeft="0dp"
+                android:insetTop="0dp"
+                android:insetRight="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="48dp"
+                android:padding="0dp"
+                app:icon="@android:drawable/ic_menu_help"
+                app:iconGravity="textStart"
+                app:iconSize="24dp"
+                app:iconPadding="0dp"
+                app:iconTint="@color/ui_accent" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnExit"
                 style="@style/UiButton.Text"
                 android:layout_width="48dp"
@@ -86,6 +104,32 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:text="@string/home_join_action" />
+
+                <com.google.android.material.switchmaterial.SwitchMaterial
+                    android:id="@+id/switchAutoJoinMicrophone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:minHeight="48dp"
+                    android:switchPadding="10dp"
+                    android:text="@string/auto_join_with_microphone"
+                    app:useMaterialThemeColors="true" />
+
+                <TextView
+                    style="@style/UiBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:labelFor="@id/sliderClassVolume"
+                    android:text="@string/class_volume" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderClassVolume"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:stepSize="1"
+                    android:value="100"
+                    android:valueFrom="0"
+                    android:valueTo="100" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

@@ -1,14 +1,22 @@
 package com.example.myapplication
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.*
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
+import android.media.AudioManager
 import android.net.Uri
 import android.net.http.SslError
 import android.os.*
+import android.telecom.TelecomManager
+import android.telephony.TelephonyManager
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +24,9 @@ import android.view.WindowManager
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -29,6 +40,29 @@ data class ClassSpec(
     val platform: String,
     val url: String = ""
 )
+
+internal const val AUTO_JOIN_WITH_MICROPHONE = "auto_join_with_microphone"
+internal const val CLASS_AUDIO_VOLUME = "class_audio_volume"
+
+internal fun Context.autoJoinUsesMicrophone(): Boolean =
+    getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE).getBoolean(AUTO_JOIN_WITH_MICROPHONE, true)
+
+internal fun Context.classAudioVolume(): Int =
+    getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE).getInt(CLASS_AUDIO_VOLUME, 100).coerceIn(0, 100)
+
+private val scheduleDays = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+
+private fun Calendar.scheduleDay(): String = scheduleDays[get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY]
+
+private fun Calendar.scheduleTime(): String =
+    "%02d:%02d".format(Locale.ROOT, get(Calendar.HOUR_OF_DAY), get(Calendar.MINUTE))
+
+internal fun List<ClassSpec>.activeClassAt(now: Calendar): ClassSpec? {
+    val day = now.scheduleDay()
+    val time = now.scheduleTime()
+    return filter { day in it.days && time >= it.startTime && time < it.endTime }
+        .maxByOrNull { it.startTime }
+}
 
 class AutoJoinService : Service() {
 
@@ -52,22 +86,39 @@ class AutoJoinService : Service() {
 
     private var flowState = FlowState.IDLE
     private var activeSpec: ClassSpec? = null
+    private var useMeetingMicrophone = true
     private var refreshCount = 0
     private val maxRefreshes = 30
+    private val joinRetryDelay = 30_000L
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val discoveryAfterReset = Runnable { startDiscoveryFlow() }
-    private var destroyed = false
     private var pendingReloadRunnable: Runnable? = null
     private var pendingClassEndRunnable: Runnable? = null
     private var casInjectedForUrl: String? = null
     private var lmsPageRequest = 0
     private var lmsPageUrl: String? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var notificationText = "Watching your schedule..."
+    private var phoneCallActive = false
+    private var connectingBbbAudio = false
+    private var resumePendingAudio = false
+    private val classAudioCheck = Runnable { refreshClassAudio() }
+    private val phoneStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == TelephonyManager.ACTION_PHONE_STATE_CHANGED) refreshClassAudio()
+        }
+    }
 
     // ── Schedule ─────────────────────────────────────────────────────────────
     private val schedule = mutableListOf<ClassSpec>()
-    private val alarmTimers = mutableListOf<Timer>()
+    private val tehranTime = TimeZone.getTimeZone("Asia/Tehran")
+    private val scheduleCheck = object : Runnable {
+        override fun run() {
+            checkSchedule()
+            scheduleNextCheck()
+        }
+    }
 
     // ── Discovery ────────────────────────────────────────────────────────────
     var isDiscovering = false
@@ -102,10 +153,14 @@ class AutoJoinService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundNotification()
         setupWebView()
+        ContextCompat.registerReceiver(
+            this, phoneStateReceiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED
+        )
         attachToBackground()
         loadSchedule()
-        registerAlarms()
-        checkCatchUp()
+        scheduleNextCheck()
+        mainHandler.postDelayed({ checkSchedule() }, 2_000L)
         log("✅ Service started.")
     }
 
@@ -122,7 +177,7 @@ class AutoJoinService : Service() {
             }
             intent?.getBooleanExtra("CANCEL_DISCOVERY", false) == true -> cancelDiscovery()
             intent?.getBooleanExtra("RELOAD_SCHEDULE", false) == true -> {
-                loadSchedule(); registerAlarms()
+                loadSchedule(); scheduleNextCheck()
             }
             intent?.getBooleanExtra("GO_TO_CLASS", false) == true -> goToClass()
             intent?.getStringExtra("CLASS_SPEC_JSON") != null ->
@@ -143,8 +198,7 @@ class AutoJoinService : Service() {
     }
 
     override fun onDestroy() {
-        destroyed = true
-        alarmTimers.forEach { it.cancel() }
+        unregisterReceiver(phoneStateReceiver)
         mainHandler.removeCallbacksAndMessages(null)
         releaseWakeLock()
         lmsPageRequest++
@@ -168,55 +222,31 @@ class AutoJoinService : Service() {
         } catch (e: Exception) { log("⚠️ Schedule: ${e.message}") }
     }
 
-    private fun registerAlarms() {
-        alarmTimers.forEach { it.cancel() }
-        alarmTimers.clear()
-        if (schedule.isEmpty()) return
-
-        val dayMap = mapOf(Calendar.SUNDAY to "sun", Calendar.MONDAY to "mon", Calendar.TUESDAY to "tue", Calendar.WEDNESDAY to "wed", Calendar.THURSDAY to "thu", Calendar.FRIDAY to "fri", Calendar.SATURDAY to "sat")
-        val timer = Timer(true).also { alarmTimers.add(it) }
-        timer.scheduleAtFixedRate(object : TimerTask() {
-            override fun run() {
-                val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
-                val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return
-                val nowStr = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
-
-                for (spec in schedule) {
-                    if (today !in spec.days || spec.startTime != nowStr) continue
-                    mainHandler.post {
-                        if (destroyed) return@post
-                        if (flowState != FlowState.IDLE) forceResetAndJoin(spec)
-                        else startJoinFlow(spec)
-                    }
-                }
-            }
-        }, (60 - Calendar.getInstance().get(Calendar.SECOND)) * 1000L, 60_000L)
-    }
-
-    private fun checkCatchUp() {
-        val dayMap = mapOf(Calendar.SUNDAY to "sun", Calendar.MONDAY to "mon", Calendar.TUESDAY to "tue", Calendar.WEDNESDAY to "wed", Calendar.THURSDAY to "thu", Calendar.FRIDAY to "fri", Calendar.SATURDAY to "sat")
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
-        val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return
-        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
-
-        schedule.firstOrNull { today in it.days && now >= it.startTime && now < it.endTime }?.let {
-            mainHandler.postDelayed({ startJoinFlow(it) }, 2_000L)
+    private fun scheduleNextCheck() {
+        mainHandler.removeCallbacks(scheduleCheck)
+        if (schedule.isNotEmpty()) {
+            mainHandler.postDelayed(scheduleCheck, 60_000L - System.currentTimeMillis() % 60_000L)
         }
     }
 
-    private fun scheduleClassEndTimer(spec: ClassSpec) {
-        cancelClassEndTimer()
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
-        val endParts = spec.endTime.split(":")
-        val endCal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran")).apply {
-            set(Calendar.HOUR_OF_DAY, endParts[0].toInt()); set(Calendar.MINUTE, endParts[1].toInt()); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val delayMs = endCal.timeInMillis - cal.timeInMillis
-        if (delayMs <= 0) { onClassEnded(spec); return }
+    private fun checkSchedule() {
+        findCurrentlyActiveClass()?.let { startJoinFlow(it) }
+    }
 
-        val r = Runnable { pendingClassEndRunnable = null; onClassEnded(spec) }
-        pendingClassEndRunnable = r
-        mainHandler.postDelayed(r, delayMs)
+    private fun scheduleClassEndTimer(spec: ClassSpec, now: Calendar) {
+        val (hour, minute) = spec.endTime.split(":").map(String::toInt)
+        val end = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val callback = Runnable {
+            pendingClassEndRunnable = null
+            onClassEnded(spec)
+        }
+        pendingClassEndRunnable = callback
+        mainHandler.postDelayed(callback, end.timeInMillis - now.timeInMillis)
     }
 
     private fun cancelClassEndTimer() {
@@ -225,84 +255,72 @@ class AutoJoinService : Service() {
     }
 
     private fun onClassEnded(endedSpec: ClassSpec) {
-        cancelClassEndTimer()
-        cancelPendingReload()
+        if (activeSpec != endedSpec) return
 
-        if (activeSpec == endedSpec) {
-            flowState = FlowState.IDLE
-            activeSpec = null
-            refreshCount = 0
-
-            val nextClass = findCurrentlyActiveClass(exclude = endedSpec)
-            if (nextClass != null) mainHandler.postDelayed({ startJoinFlow(nextClass) }, 2_000L)
-            else { releaseWakeLock(); updateNotification("Watching your schedule..."); webView.loadUrl("about:blank") }
+        val nextClass = findCurrentlyActiveClass()
+        if (nextClass != null && nextClass != endedSpec) {
+            startJoinFlow(nextClass)
+            return
         }
+
+        cancelPendingReload()
+        lmsPageRequest++
+        flowState = FlowState.IDLE
+        activeSpec = null
+        releaseWakeLock()
+        updateNotification("Watching your schedule...")
+        webView.stopLoading()
+        webView.loadUrl("about:blank")
     }
 
-    private fun findCurrentlyActiveClass(exclude: ClassSpec? = null): ClassSpec? {
-        val dayMap = mapOf(Calendar.SUNDAY to "sun", Calendar.MONDAY to "mon", Calendar.TUESDAY to "tue", Calendar.WEDNESDAY to "wed", Calendar.THURSDAY to "thu", Calendar.FRIDAY to "fri", Calendar.SATURDAY to "sat")
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
-        val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return null
-        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
-        return schedule.firstOrNull { it != exclude && today in it.days && now >= it.startTime && now < it.endTime }
-    }
+    private fun findCurrentlyActiveClass(): ClassSpec? =
+        schedule.activeClassAt(Calendar.getInstance(tehranTime))
 
     private fun findNextClassToday(): ClassSpec? {
-        val dayMap = mapOf(Calendar.SUNDAY to "sun", Calendar.MONDAY to "mon", Calendar.TUESDAY to "tue", Calendar.WEDNESDAY to "wed", Calendar.THURSDAY to "thu", Calendar.FRIDAY to "fri", Calendar.SATURDAY to "sat")
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
-        val today = dayMap[cal.get(Calendar.DAY_OF_WEEK)] ?: return null
-        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
-        return schedule.filter { today in it.days && it.startTime > now }.minByOrNull { it.startTime }
-    }
-
-    private fun forceResetAndJoin(spec: ClassSpec) {
-        if (isDiscovering || (activeSpec == spec && flowState != FlowState.IDLE)) return
-        cancelClassEndTimer(); cancelPendingReload()
-
-        flowState = FlowState.IDLE
-        activeSpec = spec
-        refreshCount = 0
-        casInjectedForUrl = null
-        isDiscovering = false
-
-        webView.stopLoading()
-        acquireWakeLock()
-        updateNotification("Joining: ${spec.name}")
-
-        val homeUrl = if (spec.platform == "NIMA") "https://lms.aut.ac.ir/" else LmsHomePage.HOME
-        flowState = FlowState.NAVIGATING_TO_HOME
-        webView.loadUrl(homeUrl)
+        val now = Calendar.getInstance(tehranTime)
+        val time = now.scheduleTime()
+        val day = now.scheduleDay()
+        return schedule.filter { day in it.days && it.startTime > time }
+            .minByOrNull { it.startTime }
     }
 
     private fun goToClass() {
         val prefs = getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE)
         if (prefs.getString("USERNAME", "").isNullOrEmpty() || isDiscovering) return
 
-        loadSchedule(); registerAlarms()
-        if (schedule.isEmpty() || (flowState == FlowState.IN_CLASS && activeSpec != null)) return
-
+        loadSchedule()
+        scheduleNextCheck()
         val currentClass = findCurrentlyActiveClass()
         if (currentClass != null) {
-            if (flowState != FlowState.IDLE) forceResetAndJoin(currentClass) else startJoinFlow(currentClass)
+            startJoinFlow(currentClass, manual = true)
         } else {
             findNextClassToday()?.let {
                 updateNotification("⏳ کلاس بعدی: ${it.name} ساعت ${it.startTime}")
-                mainHandler.postDelayed({ updateNotification("Watching your schedule...") }, 8_000L)
+                mainHandler.postDelayed({
+                    if (activeSpec == null && !isDiscovering) updateNotification("Watching your schedule...")
+                }, 8_000L)
             }
         }
     }
 
-    private fun startJoinFlow(spec: ClassSpec) {
-        if (isDiscovering || (activeSpec == spec && flowState != FlowState.IDLE)) return
-        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Tehran"))
-        val now = "%02d:%02d".format(Locale.ROOT, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE))
-        if (now >= spec.endTime) return
+    private fun startJoinFlow(spec: ClassSpec, manual: Boolean = false) {
+        if (isDiscovering || (!manual && activeSpec == spec)) return
+        val now = Calendar.getInstance(tehranTime)
+        if (now.scheduleTime() >= spec.endTime) return
 
-        activeSpec = spec; refreshCount = 0; casInjectedForUrl = null; isDiscovering = false
-        cancelPendingReload(); cancelClassEndTimer(); acquireWakeLock()
-        updateNotification("Joining: ${spec.name}")
-
+        cancelPendingReload()
+        cancelClassEndTimer()
+        lmsPageRequest++
+        lmsPageUrl = null
+        casInjectedForUrl = null
+        refreshCount = 0
+        activeSpec = spec
+        useMeetingMicrophone = manual || autoJoinUsesMicrophone()
         flowState = FlowState.NAVIGATING_TO_HOME
+        webView.stopLoading()
+        acquireWakeLock()
+        scheduleClassEndTimer(spec, now)
+        updateNotification("Joining: ${spec.name}")
         webView.loadUrl(if (spec.platform == "NIMA") "https://lms.aut.ac.ir/" else LmsHomePage.HOME)
     }
 
@@ -442,13 +460,15 @@ class AutoJoinService : Service() {
             }
             ClassDiscoveryManager.saveDiscoveredClasses(this, classes)
             ClassDiscoveryManager.generateScheduleJson(this, classes)
-            loadSchedule(); registerAlarms()
+            loadSchedule(); scheduleNextCheck()
             updateNotification(getString(R.string.notif_discovery_done, classes.size))
         } else {
             updateNotification("Watching your schedule...")
         }
         discoveryCompleteListener?.invoke(classes.size)
-        mainHandler.postDelayed({ updateNotification("Watching your schedule...") }, 5_000L)
+        mainHandler.postDelayed({
+            if (activeSpec == null && !isDiscovering) updateNotification("Watching your schedule...")
+        }, 5_000L)
         mainHandler.postDelayed({ if (flowState == FlowState.IDLE) findCurrentlyActiveClass()?.let { startJoinFlow(it) } }, 3_000L)
     }
 
@@ -479,12 +499,21 @@ class AutoJoinService : Service() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) cm.setAcceptThirdPartyCookies(this, true)
             webViewClient = LmsWebViewClient()
             webChromeClient = object : WebChromeClient() {
-                override fun onPermissionRequest(req: PermissionRequest) { req.grant(req.resources) }
+                override fun onPermissionRequest(req: PermissionRequest) {
+                    val allowed = req.resources.filter {
+                        it != PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
+                            (useMeetingMicrophone && canUseMeetingMicrophone() && !isPhoneCallActive())
+                    }
+                    if (allowed.isEmpty()) req.deny() else req.grant(allowed.toTypedArray())
+                }
                 override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
                     if (msg.message().startsWith("[AUT]")) log("   JS: ${msg.message().removePrefix("[AUT] ")}")
                     return true
                 }
             }
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(webView, BbbAudioPage.installOutputControl, setOf("*"))
         }
         backgroundLayoutParams = WindowManager.LayoutParams(
             1, 1,
@@ -504,6 +533,7 @@ class AutoJoinService : Service() {
         override fun onPageFinished(view: WebView, url: String) {
             view.evaluateJavascript("window.open = function(url){ window.location.href = url; return null; };", null)
             handlePageLoaded(url, pageFinished = true)
+            if (BbbAudioPage.isClientPage(url) && url == view.url) refreshClassAudio()
         }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -537,7 +567,6 @@ class AutoJoinService : Service() {
         if (u.contains("lmshome.aut.ac.ir")) return false
         return u.contains("users-panel") || u.contains("dashboard") || u.contains("announcements-list") || u.contains("panel") || u.trimEnd('/') == "https://lms.aut.ac.ir"
     }
-    private fun isBbbPage(url: String) = "html5client" in Uri.parse(url).pathSegments
     private fun isLoginPage(u: String) = u.contains("login/index.php")
     private fun isBlankPage(u: String) = u == "about:blank"
 
@@ -590,20 +619,24 @@ class AutoJoinService : Service() {
                 }
             }
             isNimaDashboard(url) -> {
-                if (flowState == FlowState.NIMA_DASHBOARD) return
+                if (flowState == FlowState.NIMA_DASHBOARD && lmsPageUrl == url) return
                 flowState = FlowState.NIMA_DASHBOARD
-                if (activeSpec?.platform == "NIMA") scanNimaOngoingMeetings()
-                else if (isDiscovering || activeSpec?.platform == "LMS") webView.loadUrl(LmsHomePage.HOME)
+                lmsPageUrl = url
+                if (activeSpec?.platform == "NIMA") {
+                    watchForJoinButton(url, "https://lms.aut.ac.ir/users-panel/announcements-list")
+                } else if (isDiscovering || activeSpec?.platform == "LMS") {
+                    webView.loadUrl(LmsHomePage.HOME)
+                }
             }
             isLmsCoursePage(url) -> {
-                if (flowState == FlowState.LMS_COURSE_PAGE || activeSpec == null) return
+                if ((flowState == FlowState.LMS_COURSE_PAGE && lmsPageUrl == url) || activeSpec == null) return
                 flowState = FlowState.LMS_COURSE_PAGE
-                scanLmsJoinButton()
+                watchForJoinButton(url)
             }
-            isBbbPage(url) -> {
+            BbbAudioPage.isClientPage(url) -> {
                 flowState = FlowState.IN_CLASS
                 cancelPendingReload()
-                joinBbbListenOnly(url)
+                joinBbbAudio(url)
             }
         }
     }
@@ -648,204 +681,107 @@ class AutoJoinService : Service() {
         webView.evaluateJavascript(js, null)
     }
 
-    private fun scanLmsJoinButton() {
+    private fun watchForJoinButton(url: String, retryUrl: String = url) {
         val spec = activeSpec ?: return
-        val st = spec.startTime
-        val stAlt = if (st.startsWith("0")) st.substring(1) else st
-
-        val js = """
-        (function(){
-            var st='$st', stAlt='$stAlt', MAX=30, n=0;
-            window._autNeedReload = false;
-
-            var iv = setInterval(function(){
-                n++;
-                var rows = document.querySelectorAll('tr');
-                for (var r = 0; r < rows.length; r++) {
-                    var row = rows[r];
-                    var text = (row.textContent || '').replace(/\s+/g,' ');
-                    if (text.indexOf(st) === -1 && text.indexOf(stAlt) === -1) continue;
-                    if (text.indexOf('\u0647\u0646\u0648\u0632 \u0628\u0631\u06AF\u0632\u0627\u0631 \u0646\u0634\u062F\u0647') !== -1) {
-                        clearInterval(iv); window._autNeedReload = true; return;
-                    }
-
-                    var form = row.querySelector('form[action*="join"]');
-                    if (form) { clearInterval(iv); form.submit(); return; }
-
-                    var nextRow = row.nextElementSibling;
-                    if (nextRow && nextRow.classList.contains('child')) {
-                        form = nextRow.querySelector('form[action*="join"]');
-                        if (form) { clearInterval(iv); form.submit(); return; }
-                    }
-
-                    var btns = row.querySelectorAll('button');
-                    for (var i = 0; i < btns.length; i++) {
-                        if ((btns[i].textContent || '').indexOf('\u0648\u0631\u0648\u062F') !== -1 && !btns[i].disabled) {
-                            clearInterval(iv); 
-                            btns[i].click(); 
-                            btns[i].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-                            return;
-                        }
-                    }
-
-                    var expandBtn = row.querySelector('td.sorting_1, td[tabindex="0"], .dtr-control');
-                    if (expandBtn && n % 3 === 0) expandBtn.click();
-                }
-
-                if (n >= MAX) { clearInterval(iv); window._autNeedReload = true; }
-            }, 1000);
-        })();
-        """
-
-        webView.evaluateJavascript(js, null)
-        mainHandler.postDelayed({
-            webView.evaluateJavascript("String(window._autNeedReload)") { r ->
-                if (r?.contains("true") == true) {
-                    webView.evaluateJavascript("window._autNeedReload=false;", null)
-                    scheduleReload()
-                }
-            }
-        }, 32_000L)
-    }
-
-    private fun scanNimaOngoingMeetings() {
-        val spec = activeSpec ?: return
-        val st = spec.startTime
-        val stAlt = if (st.startsWith("0")) st.substring(1) else st
-        val nameFrag = spec.name.take(8).replace("'", "\\'")
-
-        val js = """
-        (function(){
-            var st = '$st', stAlt = '$stAlt', nameFrag = '$nameFrag';
-            if (window._autNimaInterval) clearInterval(window._autNimaInterval);
-            
-            var MAX = 60, n = 0;
-            window._autNimaResult = 'waiting';
-
-            window._autNimaInterval = setInterval(function(){
-                n++;
-                var targetBtn = null;
-                
-                // Locate the correct row
-                var rows = document.querySelectorAll('tr');
-                for (var i = 0; i < rows.length; i++) {
-                    var text = (rows[i].textContent || '').replace(/\s+/g, ' ');
-                    if (text.indexOf(st) !== -1 || text.indexOf(stAlt) !== -1 || text.indexOf(nameFrag) !== -1) {
-                        var btn = rows[i].querySelector('button[name="join"]:not([disabled]):not(.p-disabled)');
-                        if (btn) { targetBtn = btn; break; }
-                    }
-                }
-                
-                // Fallbacks
-                if (!targetBtn) {
-                    var allJoinBtns = document.querySelectorAll('button[name="join"]:not([disabled]):not(.p-disabled)');
-                    if (allJoinBtns.length > 0) targetBtn = allJoinBtns[0];
-                }
-                if (!targetBtn) {
-                    var btns = document.querySelectorAll('button:not([disabled]):not(.p-disabled)');
-                    for (var i = 0; i < btns.length; i++) {
-                        if ((btns[i].textContent || '').indexOf('\u0648\u0631\u0648\u062F') !== -1) {
-                            targetBtn = btns[i]; break;
-                        }
-                    }
-                }
-
-                if (targetBtn) {
-                    clearInterval(window._autNimaInterval);
-                    console.log('[AUT] NIMA join button found properly enabled');
-                    
-                    targetBtn.scrollIntoView({ behavior: 'instant', block: 'center' });
-                    
-                    setTimeout(function(){
-                        targetBtn.focus();
-                        var evObj = { bubbles: true, cancelable: true, view: window };
-                        
-                        targetBtn.dispatchEvent(new MouseEvent('mousedown', evObj));
-                        targetBtn.dispatchEvent(new MouseEvent('mouseup', evObj));
-                        targetBtn.click();
-                        targetBtn.dispatchEvent(new MouseEvent('click', evObj));
-                        
-                        var spans = targetBtn.querySelectorAll('span');
-                        for(var k=0; k<spans.length; k++){
-                            spans[k].click();
-                            spans[k].dispatchEvent(new MouseEvent('click', evObj));
-                        }
-                        window._autNimaResult = 'clicked';
-                    }, 500);
-                    return;
-                }
-
-                var pageText = document.body.innerText || '';
-                if (pageText.indexOf('\u0647\u0646\u0648\u0632 \u0634\u0631\u0648\u0639 \u0646\u0634\u062F\u0647') !== -1 ||
-                    pageText.indexOf('\u0647\u0646\u0648\u0632 \u0628\u0631\u06AF\u0632\u0627\u0631 \u0646\u0634\u062F\u0647') !== -1) {
-                    clearInterval(window._autNimaInterval);
-                    window._autNimaResult = 'notstarted';
-                    return;
-                }
-
-                if (n >= MAX) {
-                    clearInterval(window._autNimaInterval);
-                    window._autNimaResult = 'notfound';
-                }
-            }, 1000);
-        })();
-        """
-
-        webView.evaluateJavascript(js, null)
-
-        mainHandler.postDelayed({
-            webView.evaluateJavascript("window._autNimaResult || 'waiting'") { raw ->
-                val result = raw?.trim('"') ?: "waiting"
-                webView.evaluateJavascript("window._autNimaResult = 'waiting';", null)
-
-                when (result) {
-                    "clicked" -> log("✅ NIMA: join button clicked successfully.")
-                    else -> scheduleNimaRetry()
-                }
-            }
-        }, 65_000L)
-    }
-
-    private fun scheduleNimaRetry() {
-        if (refreshCount >= maxRefreshes) return
-        refreshCount++
-        cancelPendingReload()
-
-        val r = Runnable {
-            pendingReloadRunnable = null
-            if (activeSpec == null || flowState == FlowState.IN_CLASS) return@Runnable
-            flowState = FlowState.NAVIGATING_TO_HOME
-            webView.loadUrl("https://lms.aut.ac.ir/users-panel/announcements-list")
+        scheduleJoinRetry(retryUrl)
+        pollPage(url, LmsHomePage.joinSession(spec), onTimeout = {}, timeoutMs = joinRetryDelay) {
+            scheduleJoinRetry(retryUrl)
         }
-        pendingReloadRunnable = r
-        mainHandler.postDelayed(r, 60_000L)
     }
 
-    private fun joinBbbListenOnly(url: String) {
+    private fun scheduleJoinRetry(url: String) {
+        cancelPendingReload()
+        val retry = Runnable {
+            pendingReloadRunnable = null
+            lmsPageRequest++
+            flowState = FlowState.NAVIGATING_TO_HOME
+            webView.loadUrl(url)
+        }
+        pendingReloadRunnable = retry
+        mainHandler.postDelayed(retry, joinRetryDelay)
+    }
+
+    private fun joinBbbAudio(url: String) {
         activeSpec?.let { spec ->
-            updateNotification("📚 In class: ${spec.name} (until ${spec.endTime})")
-            scheduleClassEndTimer(spec)
+            updateNotification(getString(R.string.notif_in_class, spec.name, spec.endTime))
             log("✅ IN_CLASS: '${spec.name}' until ${spec.endTime}")
         }
+        phoneCallActive = false
+        connectingBbbAudio = true
+        resumePendingAudio = false
+        refreshClassAudio()
+        if (!phoneCallActive) connectBbbAudio(url)
+    }
+
+    fun refreshClassAudio() {
+        mainHandler.removeCallbacks(classAudioCheck)
+        val url = webView.url?.takeIf(BbbAudioPage::isClientPage) ?: return
+        val duringCall = isPhoneCallActive()
+        val callEnded = phoneCallActive && !duringCall
+        if (duringCall && !phoneCallActive) {
+            resumePendingAudio = connectingBbbAudio
+            connectingBbbAudio = false
+            lmsPageRequest++
+        }
+        phoneCallActive = duringCall
+
+        val resume = callEnded && resumePendingAudio
+        if (callEnded) resumePendingAudio = false
+        val request = lmsPageRequest
+        val volume = classAudioVolume()
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MUTE_AUDIO)) {
+            val mute = volume == 0 || duringCall
+            if (WebViewCompat.isAudioMuted(webView) != mute) WebViewCompat.setAudioMuted(webView, mute)
+        }
+        val output = BbbAudioPage.applyOutput(volume, duringCall, resetConnection = callEnded)
+        webView.evaluateJavascript(LmsHomePage.script(url, output, matchBbbOrigin = true)) { result ->
+            if (callEnded && request == lmsPageRequest && flowState == FlowState.IN_CLASS &&
+                !phoneCallActive && !isPhoneCallActive() && (resume || result == "true")
+            ) {
+                webView.url?.takeIf(BbbAudioPage::isClientPage)?.let { connectBbbAudio(it) }
+            }
+        }
+        mainHandler.postDelayed(classAudioCheck, 1_000L)
+    }
+
+    private fun isPhoneCallActive(): Boolean {
+        val mode = getSystemService(AudioManager::class.java)?.mode
+        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE) return true
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_STATE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        return try {
+            getSystemService(TelecomManager::class.java)?.isInCall == true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    private fun connectBbbAudio(url: String) {
+        connectingBbbAudio = true
         val origin = Uri.parse(url)
         pollPage(
             url,
-            BbbAudioPage.CONNECT_AUDIO,
-            onTimeout = { log("BBB: Audio connection could not be confirmed.") },
-            timeoutMs = 90_000L,
+            BbbAudioPage.connectAudio(useMeetingMicrophone && canUseMeetingMicrophone()),
+            onTimeout = {
+                connectingBbbAudio = false
+                log("BBB: Audio connection could not be confirmed.")
+            },
+            timeoutMs = 180_000L,
             matchesPage = { candidate ->
                 val page = Uri.parse(candidate)
-                page.scheme == origin.scheme && page.authority == origin.authority && isBbbPage(candidate)
+                page.scheme == origin.scheme && page.authority == origin.authority &&
+                    BbbAudioPage.isClientPage(candidate) && !isPhoneCallActive()
             }
         ) {
+            connectingBbbAudio = false
             log("✅ BBB: Audio connected.")
         }
     }
 
     private fun scheduleReload(delayMs: Long = 60_000L) {
-        if (refreshCount >= maxRefreshes) return
+        if (pendingReloadRunnable != null || refreshCount >= maxRefreshes) return
         refreshCount++
-        cancelPendingReload()
         val r = Runnable {
             pendingReloadRunnable = null
             flowState = FlowState.NAVIGATING_TO_HOME
@@ -898,14 +834,44 @@ class AutoJoinService : Service() {
     private fun startForegroundNotification() {
         val cid = "AutoJoinChannel"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(cid, "LMS Auto Joiner", NotificationManager.IMPORTANCE_LOW))
-        startForeground(1, buildNotification("Watching your schedule..."))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1, buildNotification(notificationText), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+        } else {
+            startForeground(1, buildNotification(notificationText))
+        }
     }
 
-    private fun updateNotification(text: String) = getSystemService(NotificationManager::class.java).notify(1, buildNotification(text))
+    private fun hasMicrophonePermission(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun canUseMeetingMicrophone(): Boolean = hasMicrophonePermission() &&
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0)
+
+    fun enableMeetingMicrophone() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !hasMicrophonePermission() ||
+            canUseMeetingMicrophone()) return
+        try {
+            startForeground(
+                1,
+                buildNotification(notificationText),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } catch (_: SecurityException) {
+            // Android can restrict microphone access if the activity has gone to the background.
+        }
+    }
+
+    private fun updateNotification(text: String) {
+        notificationText = text
+        getSystemService(NotificationManager::class.java).notify(1, buildNotification(text))
+    }
 
     private fun buildNotification(text: String): Notification {
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return NotificationCompat.Builder(this, "AutoJoinChannel").setContentTitle("LMS Auto Joiner").setContentText(text).setSmallIcon(android.R.drawable.ic_menu_agenda).setOngoing(true).setContentIntent(pi).build()
+        return NotificationCompat.Builder(this, "AutoJoinChannel").setContentTitle("LMS Auto Joiner")
+            .setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSmallIcon(android.R.drawable.ic_menu_agenda).setOngoing(true).setContentIntent(pi).build()
     }
 
     private fun parseSpecFromJson(json: String): ClassSpec {

@@ -61,4 +61,5 @@
     <!-- Notification -->
     <string name="notif_discovering">🔍 Discovering your classes…</string>
     <string name="notif_discovery_done">✅ Found %1$d class(es)</string>
+    <string name="notif_in_class">In class \"%1$s\" until %2$s</string>
 </resources>

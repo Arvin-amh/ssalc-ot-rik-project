@@ -39,10 +39,13 @@ internal class DashboardTour(
 
     private val steps = listOf(
         Step(null, R.string.tour_overview_title, R.string.tour_overview_body),
-        Step(R.id.btnExit, R.string.tour_exit_title, R.string.tour_exit_body),
+        Step(R.id.credentialHeader, R.string.tour_credentials_title, R.string.tour_credentials_body),
         Step(R.id.btnDiscoverClasses, R.string.btn_discover_classes, R.string.tour_discover_body),
         Step(R.id.btnManageClasses, R.string.btn_manage_classes, R.string.tour_manage_body),
-        Step(R.id.credentialHeader, R.string.tour_credentials_title, R.string.tour_credentials_body)
+        Step(R.id.btnGoToClass, R.string.home_join_action, R.string.tour_join_body),
+        Step(R.id.switchAutoJoinMicrophone, R.string.tour_audio_mode_title, R.string.tour_audio_mode_body),
+        Step(R.id.sliderClassVolume, R.string.class_volume, R.string.tour_volume_body),
+        Step(R.id.btnExit, R.string.tour_exit_title, R.string.tour_exit_body)
     )
 
     var stepIndex = initialStep.coerceIn(steps.indices)
@@ -52,6 +55,7 @@ internal class DashboardTour(
     private val title = card.findViewById<TextView>(R.id.tourTitle)
     private val body = card.findViewById<TextView>(R.id.tourBody)
     private val next = card.findViewById<MaterialButton>(R.id.tourNext)
+    private val previous = card.findViewById<MaterialButton>(R.id.tourPrevious)
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xC2000000.toInt() }
     private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -67,7 +71,9 @@ internal class DashboardTour(
     private val previousAccessibility = dashboard.importantForAccessibility
     private val previousFocusability = dashboard.descendantFocusability
     private val back = object : OnBackPressedCallback(true) {
-        override fun handleOnBackPressed() = finishTour()
+        override fun handleOnBackPressed() {
+            if (stepIndex == 0) finishTour() else showPreviousStep()
+        }
     }
 
     init {
@@ -76,6 +82,7 @@ internal class DashboardTour(
         isFocusableInTouchMode = true
         addView(card, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         card.findViewById<View>(R.id.tourSkip).setOnClickListener { finishTour() }
+        previous.setOnClickListener { showPreviousStep() }
         next.setOnClickListener {
             if (stepIndex == steps.lastIndex) finishTour()
             else {
@@ -95,6 +102,7 @@ internal class DashboardTour(
         body.setText(step.body)
         ViewCompat.setAccessibilityPaneTitle(this, context.getString(step.title))
         next.setText(if (stepIndex == steps.lastIndex) R.string.tour_done else R.string.tour_next)
+        previous.isEnabled = stepIndex > 0
         doOnLayout {
             target()?.let { view ->
                 if (view.requestRectangleOnScreen(Rect(0, 0, view.width, view.height), true)) {
@@ -107,6 +115,11 @@ internal class DashboardTour(
         card.alpha = 0f
         card.animate().alpha(1f).setDuration(180).start()
         next.requestFocus()
+    }
+
+    private fun showPreviousStep() {
+        stepIndex--
+        showStep()
     }
 
     private fun target(): View? = steps[stepIndex].target?.let { dashboard.findViewById(it) }

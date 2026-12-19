@@ -1,10 +1,12 @@
 // MainActivity.kt
 package com.example.myapplication
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -29,6 +31,8 @@ import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.slider.Slider
+import com.google.android.material.switchmaterial.SwitchMaterial
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
@@ -38,7 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var isBound = false
     private var hasServiceBinding = false
     private var dashboardTour: DashboardTour? = null
-    private var restoredTourStep = 0
+    private var restoredTourStep: Int? = null
     private var waitingForOverlayPermission = false
 
     private lateinit var webViewContainer: FrameLayout
@@ -64,6 +68,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var discoveryResult: TextView
     private lateinit var btnCancelDiscovery: MaterialButton
 
+    private var requestingLaunchPermissions = false
+    private val microphonePermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            autoJoinService?.enableMeetingMicrophone()
+        } else {
+            Toast.makeText(this, R.string.auto_join_microphone_permission, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private val launchPermissions = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        requestingLaunchPermissions = false
+        autoJoinService?.enableMeetingMicrophone()
+        showFirstRunTour()
+    }
+
     private val overlayPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { _ ->
@@ -73,7 +96,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             Toast.makeText(this, R.string.permission_required, Toast.LENGTH_LONG).show()
         }
-        showFirstRunTour()
+        requestLaunchPermissions()
     }
 
     private val connection = object : ServiceConnection {
@@ -81,6 +104,7 @@ class MainActivity : AppCompatActivity() {
             val binder = service as AutoJoinService.LocalBinder
             autoJoinService = binder.getService()
             isBound = true
+            autoJoinService?.enableMeetingMicrophone()
 
             autoJoinService?.attachToActivity(webViewContainer)
             showPortalPage(autoJoinService?.hasPortalPage() == true)
@@ -121,7 +145,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        restoredTourStep = savedInstanceState?.getInt("dashboardTourStep") ?: 0
+        restoredTourStep = savedInstanceState?.takeIf { it.containsKey("dashboardTourStep") }
+            ?.getInt("dashboardTourStep")
 
         val mainLayout = findViewById<View>(R.id.main)
         ViewCompat.setOnApplyWindowInsetsListener(mainLayout) { v, insets ->
@@ -149,6 +174,7 @@ class MainActivity : AppCompatActivity() {
         btnDiscoverClasses = findViewById(R.id.btnDiscoverClasses)
         btnManageClasses = findViewById(R.id.btnManageClasses)
         btnGoToClass = findViewById(R.id.btnGoToClass)
+        configureAutoJoinAudio()
         discoveryProgressSection = findViewById(R.id.discoveryProgressSection)
         discoveryResult = findViewById(R.id.tvDiscoveryResult)
         btnCancelDiscovery = findViewById(R.id.btnCancelDiscovery)
@@ -159,6 +185,7 @@ class MainActivity : AppCompatActivity() {
             stopService(Intent(this, AutoJoinService::class.java))
             finishAndRemoveTask()
         }
+        findViewById<View>(R.id.btnShowTour).setOnClickListener { showTour(0) }
 
         btnShowCredentials.setOnClickListener { authenticateAndShowCredentials() }
 
@@ -275,7 +302,70 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPostResume() {
         super.onPostResume()
+        autoJoinService?.enableMeetingMicrophone()
+        requestLaunchPermissions()
+    }
+
+    private fun requestLaunchPermissions() {
+        if (isFinishing || waitingForOverlayPermission || requestingLaunchPermissions) return
+        val preferences = getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE)
+        val meetingPermissionsRequested = preferences.getBoolean("meeting_permissions_requested", false)
+        val phonePermissionRequested = preferences.getBoolean("phone_permission_requested", false)
+        if (!meetingPermissionsRequested || !phonePermissionRequested) {
+            val permissions = buildList {
+                if (!meetingPermissionsRequested) {
+                    add(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+                if (!phonePermissionRequested) add(Manifest.permission.READ_PHONE_STATE)
+            }.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+            preferences.edit().putBoolean("meeting_permissions_requested", true)
+                .putBoolean("phone_permission_requested", true).apply()
+            if (permissions.isNotEmpty()) {
+                requestingLaunchPermissions = true
+                launchPermissions.launch(permissions.toTypedArray())
+                return
+            }
+        }
         showFirstRunTour()
+    }
+
+    private fun configureAutoJoinAudio() {
+        val audioSwitch = findViewById<SwitchMaterial>(R.id.switchAutoJoinMicrophone)
+        val preferences = getSharedPreferences("LMS_PREFS", Context.MODE_PRIVATE)
+        fun updateLabel(useMicrophone: Boolean) {
+            audioSwitch.setText(
+                if (useMicrophone) R.string.auto_join_with_microphone else R.string.auto_join_listen_only
+            )
+        }
+
+        audioSwitch.isChecked = autoJoinUsesMicrophone()
+        updateLabel(audioSwitch.isChecked)
+        audioSwitch.setOnCheckedChangeListener { _, useMicrophone ->
+            preferences.edit().putBoolean(AUTO_JOIN_WITH_MICROPHONE, useMicrophone).apply()
+            updateLabel(useMicrophone)
+            if (useMicrophone) {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    autoJoinService?.enableMeetingMicrophone()
+                } else {
+                    microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        }
+
+        val volume = findViewById<Slider>(R.id.sliderClassVolume)
+        volume.value = classAudioVolume().toFloat()
+        volume.setLabelFormatter { getString(R.string.class_volume_percent, it.toInt()) }
+        volume.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                preferences.edit().putInt(CLASS_AUDIO_VOLUME, value.toInt()).apply()
+                autoJoinService?.refreshClassAudio()
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -284,14 +374,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showFirstRunTour() {
+        val preferences = getSharedPreferences("DashboardTour", Context.MODE_PRIVATE)
+        if (!preferences.getBoolean("completed", false) || restoredTourStep != null) {
+            showTour(restoredTourStep ?: 0)
+        }
+    }
+
+    private fun showTour(initialStep: Int) {
         if (isFinishing || waitingForOverlayPermission || dashboardTour != null) return
         val preferences = getSharedPreferences("DashboardTour", Context.MODE_PRIVATE)
-        if (preferences.getBoolean("completed", false)) return
-
         val dashboard = findViewById<ScrollView>(R.id.main)
-        val tour = DashboardTour(this, dashboard, restoredTourStep) {
+        val tour = DashboardTour(this, dashboard, initialStep) {
             preferences.edit().putBoolean("completed", true).apply()
             dashboardTour = null
+            restoredTourStep = null
         }
         dashboardTour = tour
         addContentView(tour, FrameLayout.LayoutParams(
