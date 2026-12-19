@@ -1,6 +1,7 @@
 # login_setup.py
 import asyncio
 import os
+import re
 from pathlib import Path
 from playwright.async_api import async_playwright
 import dotenv
@@ -9,7 +10,7 @@ dotenv.load_dotenv()
 
 STATE_PATH = Path("state.json")
 LOGIN_URL  = "https://lmshome.aut.ac.ir/"
-AFTER_URL  = "**/panel/home**"
+AFTER_URL = re.compile(r"^https://lmshome\.aut\.ac\.ir/panel/(home|dashboard)(?:[/?#]|$)")
 
 
 def get_credentials():
@@ -38,11 +39,15 @@ async def do_login_lms(headless: bool = False) -> None:
         print("[LMS Login] Navigating to https://lmshome.aut.ac.ir/ ...")
         await page.goto(LOGIN_URL)
 
-        print("[LMS Login] Waiting for redirect to login page...")
-        await page.wait_for_url("**/login/index.php**", timeout=15_000)
-
+        login_link = page.get_by_role("link", name="ورود به سامانه", exact=True).filter(visible=True).first
+        sso = page.get_by_text(
+            re.compile(r"ورود با سامانه یکپارچه|ورود از طریق احراز هویت مرکزی")
+        )
+        await login_link.or_(sso).first.wait_for(timeout=20_000)
+        if await login_link.is_visible():
+            await login_link.click()
         print("[LMS Login] Clicking SSO button...")
-        await page.get_by_text("ورود با سامانه یکپارچه", exact=False).click()
+        await sso.first.click()
 
         print("[LMS Login] Filling credentials...")
         await page.locator("#username").fill(username)

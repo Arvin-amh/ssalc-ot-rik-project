@@ -3,6 +3,7 @@ services:
     image: aut-class-runner:local
     build: .
     init: true
+    command: [--headless, --schedule, /manual/schedule.yaml]
     restart: unless-stopped
     shm_size: 1gb
     environment:
@@ -10,7 +11,6 @@ services:
       LMS_PASSWORD: ${LMS_PASSWORD:?Set LMS_PASSWORD in .env}
     volumes:
       - class-sessions:/data
-      - ./schedule.yaml:/data/schedule.yaml:ro
 
 volumes:
   class-sessions:
