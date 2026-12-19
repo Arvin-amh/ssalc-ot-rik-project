@@ -1,0 +1,6 @@
+classes:
+  - name: Example Course
+    platform: LMS
+    days: [sat, mon]
+    start: "09:00"
+    end: "10:30"

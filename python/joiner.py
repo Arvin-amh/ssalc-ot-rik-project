@@ -3,13 +3,13 @@ import asyncio
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from discovery import DASHBOARD as DASHBOARD_URL_LMS, ROWS as LMS_COURSE_ROWS, course_url
 from playwright.async_api import async_playwright, TimeoutError as PWTimeoutError
 
 # Imported lazily inside functions to avoid circular imports at module level
 STATE_PATH_LMS  = Path("state.json")
 STATE_PATH_NIMA = Path("state_nima.json")
 
-DASHBOARD_URL_LMS  = "https://lmshome.aut.ac.ir/panel/home"
 DASHBOARD_URL_NIMA = "https://lms.aut.ac.ir/users-panel/announcements-list"
 
 NOT_STARTED_REFRESH_INTERVAL = 60  # seconds
@@ -21,6 +21,7 @@ class ClassSpec:
     start_time: str        # e.g. "08:00"
     end_time: str  = ""    # e.g. "10:00"
     platform: str  = "LMS" # "LMS" or "NIMA"
+    url: str = ""
 
 
 # =============================================================================
@@ -85,11 +86,14 @@ async def _lms_try_find_join_button(page, spec: ClassSpec):
 
 async def _lms_navigate_to_course(page, spec: ClassSpec) -> bool:
     try:
+        if spec.url:
+            if not course_url(spec.url):
+                raise ValueError("Invalid AUT LMS course URL")
+            await page.goto(spec.url)
+            return True
+
         await page.goto(DASHBOARD_URL_LMS)
-        await page.locator("a.course-link").first.wait_for(
-            state="visible", timeout=15_000
-        )
-        link = page.locator("a.course-link").filter(has_text=spec.name).first
+        link = page.locator(f"a.course-link, {LMS_COURSE_ROWS}").filter(has_text=spec.name).first
         await link.wait_for(state="visible", timeout=10_000)
         await link.click()
         print(f"[{spec.name}] Navigated to LMS course page.")
