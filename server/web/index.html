@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <title>زنگ</title>
+  <meta name="description" content="ورود سر ساعت به کلاس‌های مجازی امیرکبیر">
+  <meta name="theme-color" content="#1e2f73">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="زنگ">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/lalezar.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+<noscript>برای استفاده از زنگ، جاوااسکریپت مرورگر را روشن کنید.</noscript>
+
+<main id="welcome" hidden>
+  <div class="intro">
+    <h1>سر ساعت، در کلاس</h1>
+    <p>زنگ برنامهٔ هفتگی شما را از سامانهٔ امیرکبیر می‌خواند، هر کلاس را به‌موقع باز می‌کند و ورود و خروج را خبر می‌دهد.</p>
+  </div>
+  <form id="sign-in">
+    <label>نام کاربری سامانهٔ دانشگاه
+      <input name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr" required></label>
+    <label>گذرواژه
+      <input name="password" type="password" autocomplete="current-password" dir="ltr" required></label>
+    <label>کد دعوت <small>فقط بار اول لازم است</small>
+      <input name="invite" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" dir="ltr"></label>
+    <label class="check"><input name="accept_terms" type="checkbox">
+      <span>فقط وقتی استفاده می‌کنم که خودم پای کلاس هستم. می‌دانم گذرواژه‌ام رمزنگاری‌شده روی این سرور می‌ماند و مدیر سرور از نظر فنی به آن دسترسی دارد.</span></label>
+    <p class="problem" role="alert" hidden></p>
+    <button class="main">ورود</button>
+    <p class="hint">بار اول تا یک دقیقه و نیم طول می‌کشد، چون سرور واقعاً وارد سامانه می‌شود.</p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <section id="now" aria-label="وضعیت الان">
+    <header>
+      <p id="today"></p>
+      <button id="open-settings" class="round" aria-label="تنظیمات">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg>
+      </button>
+    </header>
+    <div class="dial">
+      <svg id="arc" viewBox="0 0 360 196" role="img"></svg>
+      <div class="status" aria-live="polite">
+        <h1 id="headline"></h1>
+        <p id="detail"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="link" class="main">لینک ورود من</button>
+      <button id="join">پیوستن به کلاس</button>
+      <button id="leave">خروج از کلاس</button>
+      <button id="cancel-discovery">لغو دریافت</button>
+    </div>
+  </section>
+
+  <div class="rest">
+    <p id="offline" class="notice" hidden>ارتباط با سرور قطع است. دوباره وصل می‌شوم.</p>
+    <div id="expired" class="notice" hidden>
+      <p>سامانهٔ دانشگاه گذرواژه را نپذیرفت و ورود خودکار متوقف شد.</p>
+      <button id="sign-in-again">ثبت گذرواژهٔ جدید</button>
+    </div>
+
+    <section aria-labelledby="week-title">
+      <h2 id="week-title">برنامهٔ هفته</h2>
+      <div id="days" role="group" aria-label="روز هفته"></div>
+      <ul id="classes"></ul>
+      <div class="row">
+        <button id="add">افزودن کلاس</button>
+        <button id="discover">دریافت از سامانه</button>
+      </div>
+    </section>
+
+    <details id="live" hidden>
+      <summary>نمای زندهٔ سامانه</summary>
+      <img id="screen" alt="صفحه‌ای که سرور الان می‌بیند">
+    </details>
+
+    <section aria-labelledby="log-title">
+      <h2 id="log-title">گزارش فعالیت</h2>
+      <ol id="events"></ol>
+    </section>
+  </div>
+</div>
+
+<dialog id="editor" aria-labelledby="editor-title">
+  <form>
+    <h2 id="editor-title"></h2>
+    <label>نام درس <input name="name" maxlength="200" required></label>
+    <fieldset id="editor-days"><legend>روزهای برگزاری</legend></fieldset>
+    <div class="row">
+      <label>ساعت شروع <input name="start" type="time" required></label>
+      <label>ساعت پایان <input name="end" type="time" required></label>
+    </div>
+    <fieldset class="choice"><legend>سامانهٔ برگزاری</legend>
+      <label><input type="radio" name="platform" value="LMS"><span>LMS</span></label>
+      <label><input type="radio" name="platform" value="NIMA"><span>نیما</span></label>
+    </fieldset>
+    <p class="problem" role="alert" hidden></p>
+    <div class="row">
+      <button class="main">ذخیره</button>
+      <button type="button" data-close>انصراف</button>
+      <button type="button" id="delete-class" class="danger">حذف</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">تنظیمات</h2>
+  <label class="switch"><span>ورود خودکار<small>سر ساعت، کلاس‌های روشن را باز می‌کند.</small></span>
+    <input id="automation" type="checkbox" role="switch"></label>
+  <label class="switch"><span>اعلان روی این دستگاه<small id="push-hint">ورود، خروج و مشکل‌ها را خبر می‌دهد.</small></span>
+    <input id="push" type="checkbox" role="switch"></label>
+  <div id="telegram" class="setting"><span>تلگرام<small id="telegram-hint"></small></span>
+    <button id="connect-telegram">اتصال</button></div>
+  <div class="setting"><span>راهنما<small>معرفی کوتاه بخش‌های صفحه</small></span>
+    <button id="show-tour">نمایش</button></div>
+  <div class="setting"><span>حساب<small id="username" dir="ltr"></small></span>
+    <button id="logout">خروج از حساب</button></div>
+  <p class="problem" role="alert" hidden></p>
+  <div class="row"><button data-close class="main">بستن</button>
+    <button id="delete-account" class="danger">حذف حساب</button></div>
+</dialog>
+
+<dialog id="message" aria-labelledby="message-title">
+  <h2 id="message-title"></h2>
+  <p id="message-body"></p>
+  <div class="row" id="message-actions"></div>
+</dialog>
+
+<div id="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" hidden>
+  <div class="spot"></div>
+  <div class="card" tabindex="-1">
+    <h2 id="tour-title"></h2><p></p>
+    <div class="row"><button class="main" data-next></button><button data-skip>رد کردن</button></div>
+  </div>
+</div>
+</body>
+</html>
