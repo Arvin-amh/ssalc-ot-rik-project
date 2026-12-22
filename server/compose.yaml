@@ -4,13 +4,19 @@ services:
     build: .
     init: true
     restart: unless-stopped
-    shm_size: 1gb
+    shm_size: 512mb
+    # Browsers are heavy. These keep a busy hour from starving anything else on the machine.
+    mem_limit: ${MEMORY_LIMIT:-2g}
+    cpus: ${CPU_LIMIT:-1.5}
+    pids_limit: 600
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     env_file: .env
     environment:
       # Only Caddy and this machine can reach the port, so their client addresses can be trusted.
       FORWARDED_ALLOW_IPS: "*"
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${LOCAL_PORT:-8000}:8000"
     volumes:
       - data:/data
 
