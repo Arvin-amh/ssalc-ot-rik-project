@@ -10,7 +10,10 @@ stty -echo 2>/dev/null || true
 IFS= read -r token
 stty echo 2>/dev/null || true
 echo
-printf '%s' "$token" | grep -Eq '^[0-9]+:[A-Za-z0-9_-]{30,}$' || { echo "That is not a bot token. Nothing was changed." >&2; exit 1; }
+# Copying from Telegram often brings spaces or words along, so pick the token out of whatever was pasted.
+size=${#token}
+token=$(printf '%s' "$token" | grep -Eo '[0-9]{6,}:[A-Za-z0-9_-]{30,}' | head -n 1 || true)
+[ -n "$token" ] || { echo "No bot token in the $size characters received. It looks like 123456789:AA... Nothing was changed." >&2; exit 1; }
 { grep -v '^TELEGRAM_BOT_TOKEN=' .env || true; printf 'TELEGRAM_BOT_TOKEN=%s\n' "$token"; } > .env.new
 mv .env.new .env
 docker compose up -d app
