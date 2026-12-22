@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="66 59 380 380">
+  <!-- A bell whose body is a classroom door. The saffron dot is the clapper and the person walking in. -->
+  <path fill="#fff" fill-rule="evenodd" d="M256 84a24 24 0 0 1 24 24v9c58 14 92 62 92 125 0 60 9 88 38 111 13 10 7 31-10 31H112c-17 0-23-21-10-31 29-23 38-51 38-111 0-63 34-111 92-125v-9a24 24 0 0 1 24-24Z
+    M256 186c-39 26-58 58-58 100v98h116v-98c0-42-19-74-58-100Z"/>
+  <circle cx="256" cy="372" r="42" fill="#f2b134"/>
+  <path fill="none" stroke="#f2b134" stroke-width="20" stroke-linecap="round" d="M84 236c2-44 18-80 48-108M428 236c-2-44-18-80-48-108"/>
+</svg>
