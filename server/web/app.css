@@ -149,7 +149,7 @@ dialog .row > label { flex: 1 1 8rem; }
   #app { display: grid; grid-template-columns: minmax(24rem, 5fr) 6fr; min-height: 100dvh; }
   #now { position: sticky; top: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; padding: 1.5rem 2rem 2.5rem; }
   .dial { width: 100%; align-self: center; }
-  .rest { width: 100%; padding-top: 2.5rem; }
+  .rest { width: 100%; margin: 0 auto; padding-top: 2.5rem; }
   dialog { margin: auto; border-radius: 18px; }
   #welcome { max-width: 62rem; grid-template-columns: 1fr 1fr; gap: 4rem; align-items: center; }
 }
