@@ -38,10 +38,6 @@ class ClassSpec:
         hour, minute = map(int, self.end.split(":"))
         return now.replace(hour=hour, minute=minute, second=0, microsecond=0)
 
-    def starts_at(self, now: dt.datetime) -> dt.datetime:
-        hour, minute = map(int, self.start.split(":"))
-        return now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-
     def same_session(self, other: "ClassSpec") -> bool:
         fields = ("id", "start", "end", "platform", "url")
         return all(getattr(self, field) == getattr(other, field) for field in fields)

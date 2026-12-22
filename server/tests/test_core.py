@@ -56,9 +56,11 @@ async def test_returns_when_the_connection_drops(core, member):
 
 async def test_waits_for_a_late_instructor_and_says_so_once(core, member):
     core.portal.live = False
-    core.clock.now += dt.timedelta(minutes=10)
     core.save_class(member, NETWORKS)
     await core.tick(member)
+    await until(lambda: core.runtimes[member].state == "waiting")
+    assert "problem" not in kinds(core, member)
+    core.clock.now += dt.timedelta(minutes=10)
     await until(lambda: "problem" in kinds(core, member))
     assert core.runtimes[member].state == "waiting"
     core.portal.live = True

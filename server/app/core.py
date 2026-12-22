@@ -346,14 +346,14 @@ class Core:
 
     async def _attend(self, user_id: int, runtime: Runtime, spec: ClassSpec) -> None:
         now = self.clock()
-        starts, ends = spec.starts_at(now), spec.ends_at(now)
+        ends = spec.ends_at(now)
         entered_at: float | None = None
         warned = attended = False
 
         def waiting() -> None:
             nonlocal warned
             self._set(user_id, "waiting")
-            if not warned and self.clock() - starts >= dt.timedelta(minutes=LATE_MINUTES):
+            if not warned and self.clock() - now >= dt.timedelta(minutes=LATE_MINUTES):
                 warned = True
                 self._note(user_id, "problem", f"هنوز نتوانسته‌ام وارد «{spec.name}» شوم. شاید جلسه شروع نشده باشد. تلاش ادامه دارد.")
 
