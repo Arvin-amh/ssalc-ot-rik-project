@@ -82,6 +82,12 @@ services:
 
 This image has no browser UI or audio output to your desktop. Use the existing desktop runner when you need to watch or listen on that machine, and follow the project's active-attendance terms below.
 
+## Web app and Telegram bot
+
+[`server/`](server/README.md) runs the same flow on a server you host, for iPhone, desktop and Telegram. It installs as a web app, sends a notification when you enter or leave a class, and can give you a personal link to open the running class on your own device.
+
+Unlike the Android app, it stores university passwords on that server, encrypted. Read [its README](server/README.md) before you host it or sign in to one.
+
 ## Usage
 
 1. **Enter Credentials**: Enter your AUT Portal Student ID and Password.
@@ -110,7 +116,7 @@ By downloading, installing, or using the AUT LMS Auto Joiner application, you ag
 1. **Intended Use:** This application is designed solely as an assistive tool to join online classes **while the user is actively present and listening**. 
 2. **Prohibited Conduct:** You agree NOT to use this application to artificially inflate attendance or skip classes.
 3. **Disclaimer of Liability:** The authors are NOT responsible for any missed classes or academic penalties. The software is provided "AS IS".
-4. **Data Privacy:** Credentials are saved entirely locally on your device and are never transmitted to any third-party server.
+4. **Data Privacy:** Credentials are saved entirely locally on your device and are never transmitted to any third-party server. This applies to the Android app. The [web app and Telegram bot](server/README.md) keep credentials on the server you sign in to.
 
 ---
 <br>
@@ -133,6 +139,10 @@ By downloading, installing, or using the AUT LMS Auto Joiner application, you ag
 * **رابط کاربری مدیریت**: امکان ویرایش دستی زمان کلاس‌ها و نوع پلتفرم (LMS/NIMA).
 * **امنیت بیومتریک**: محافظت از اطلاعات ورود با اثر انگشت یا تشخیص چهره.
 * **اجرای در پس‌زمینه**: استفاده از سرویس‌های اندروید برای اجرای پایدار حتی زمان بسته بودن برنامه.
+
+## نسخهٔ وب و بات تلگرام
+
+پوشهٔ [`server/`](server/README.md) همین کار را روی سرور خودتان انجام می‌دهد تا از آیفون، دسکتاپ و تلگرام کنترلش کنید. گذرواژه در این نسخه رمزنگاری‌شده روی سرور می‌ماند. پیش از استفاده راهنمای آن را بخوانید.
 
 ## نحوه استفاده
 
@@ -158,4 +168,4 @@ By downloading, installing, or using the AUT LMS Auto Joiner application, you ag
 ۱. **هدف استفاده:** این اپلیکیشن صرفاً جهت تسهیل ورود به کلاس **در زمان حضور فعال دانشجو** طراحی شده است.\
 ۲. **موارد ممنوعه:** هرگونه استفاده جهت دور زدن حضور و غیاب یا تقلب ممنوع بوده و مسئولیت آن بر عهده کاربر است.\
 ۳. **سلب مسئولیت:** توسعه‌دهندگان هیچ مسئولیتی در قبال غیبت‌های احتمالی یا عواقب آموزشی ناشی از خطای نرم‌افزاری ندارند.\
-۴. **حریم خصوصی:** رمز عبور شما فقط روی حافظه گوشی خودتان ذخیره شده و به هیچ سروری ارسال نمی‌شود.
+۴. **حریم خصوصی:** رمز عبور شما فقط روی حافظه گوشی خودتان ذخیره شده و به هیچ سروری ارسال نمی‌شود. این بند دربارهٔ اپ اندروید است. [نسخهٔ وب و بات تلگرام](server/README.md) اطلاعات ورود را روی همان سروری نگه می‌دارند که در آن وارد می‌شوید.
