@@ -1,0 +1,29 @@
+name: zang
+services:
+  app:
+    build: .
+    init: true
+    restart: unless-stopped
+    shm_size: 1gb
+    env_file: .env
+    environment:
+      # Only Caddy and this machine can reach the port, so their client addresses can be trusted.
+      FORWARDED_ALLOW_IPS: "*"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - data:/data
+
+  # Gets and renews the https certificate for DOMAIN. Start with: docker compose --profile https up -d
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to app:8000
+    ports: ["80:80", "443:443"]
+    volumes:
+      - caddy:/data
+
+volumes:
+  data:
+  caddy:
