@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 # The server posts to whatever address a browser hands it, so accept only real push services.
 PUSH_HOSTS = ("googleapis.com", "push.apple.com", "push.services.mozilla.com", "notify.windows.com")
 # Everything else is only written to the activity log.
-DELIVERED = {"entered", "left", "problem", "discovered"}
+DELIVERED = {"entered", "left", "problem", "discovered", "reminder"}
 
 
 def is_push_endpoint(url: str) -> bool:
@@ -32,7 +32,7 @@ class Notifier:
     def __init__(self, store: Store, config: Config):
         self.store = store
         self.config = config
-        self.telegram: Callable[[int, str], Awaitable[None]] | None = None
+        self.telegram: Callable[[int, str, str], Awaitable[None]] | None = None
         self._tasks: set[asyncio.Task] = set()
         pem = store.setting("vapid")
         if pem is None:
@@ -54,7 +54,7 @@ class Notifier:
     async def _deliver(self, user_id: int, kind: str, text: str) -> None:
         sends = [asyncio.to_thread(self._push, target, kind, text) for target in self.store.push_targets(user_id)]
         if self.telegram:
-            sends += [self.telegram(chat_id, text) for chat_id in self.store.chats(user_id)]
+            sends += [self.telegram(chat_id, kind, text) for chat_id in self.store.chats(user_id)]
         targets = [t["endpoint"] for t in self.store.push_targets(user_id)]
         for index, result in enumerate(await asyncio.gather(*sends, return_exceptions=True)):
             if result == "gone":

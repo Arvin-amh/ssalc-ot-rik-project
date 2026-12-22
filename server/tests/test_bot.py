@@ -4,12 +4,14 @@ import pytest
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.base import BaseSession
-from aiogram.methods import AnswerCallbackQuery, DeleteMessage, EditMessageText, SendMessage
+from aiogram.methods import (AnswerCallbackQuery, DeleteMessage, EditMessageText, SendMessage, SendPhoto,
+                             SetMyCommands, SetMyProfilePhoto)
 from aiogram.types import Chat, Message, Update
 
-from app.bot import build_router
+from app.bot import COMMANDS, build_router, introduce, parse_times
+from app.bot_views import home, notice
 from app.schedule import ClassSpec
-from conftest import INVITE
+from conftest import INVITE, until
 from university import COURSE, JOIN, PASSWORD, USERNAME
 
 CHAT = {"id": 77, "type": "private"}
@@ -24,7 +26,7 @@ class FakeTelegram(BaseSession):
 
     async def make_request(self, bot, method, timeout=None):
         self.sent.append(method)
-        if isinstance(method, (SendMessage, EditMessageText)):
+        if isinstance(method, (SendMessage, EditMessageText, SendPhoto)):
             return Message(message_id=900, date=dt.datetime.now(), chat=Chat(**CHAT), text="x").as_(bot)
         return True
 
@@ -66,12 +68,12 @@ def talk(core):
 
 
 def texts(methods):
-    return " ".join(m.text or "" for m in methods if isinstance(m, (SendMessage, EditMessageText, AnswerCallbackQuery)))
+    return " ".join(getattr(m, "text", None) or getattr(m, "caption", None) or "" for m in methods)
 
 
 def buttons(methods):
     return {b.text: b.url or b.callback_data for m in methods if getattr(m, "reply_markup", None)
-            for row in m.reply_markup.inline_keyboard for b in row}
+            for row in getattr(m.reply_markup, "inline_keyboard", []) for b in row}
 
 
 async def test_sign_up_conversation(core, talk):
@@ -101,8 +103,8 @@ async def test_groups_are_ignored(talk):
 async def test_menu_and_class_switches(core, talk, member):
     core.store.link_chat(77, member)
     class_id = core.save_class(member, ClassSpec("شبکه <b>", ("fri",), "10:00", "12:00"))
-    replies = await talk.press("classes")
-    assert "شبکه &lt;b&gt;" in texts(replies)
+    assert f"class:{class_id}" in buttons(await talk.press("classes")).values()
+    assert "شبکه &lt;b&gt;" in texts(await talk.press(f"class:{class_id}"))
     await talk.press(f"toggle:{class_id}")
     await talk.press(f"platform:{class_id}")
     spec = core.store.classes(member)[0]
@@ -137,3 +139,111 @@ async def test_delete_account_asks_first(core, talk, member):
 
 async def test_strangers_cannot_press_buttons(core, talk, member):
     assert "/start" in texts(await talk.press("link"))
+
+
+@pytest.mark.parametrize("text, times", [
+    ("۱۰:۳۰ تا ۱۲:۰۰", ("10:30", "12:00")), ("8-9:30", ("08:00", "09:30")), ("ساعت ده", None), ("10", None)])
+def test_reads_hours(text, times):
+    assert parse_times(text) == times
+
+
+async def test_adds_and_edits_a_class(core, talk, member):
+    core.store.link_chat(77, member)
+    await talk.say("/add")
+    await talk.say("گراف <b>")
+    assert "حداقل یک روز" in texts(await talk.press("days-done"))
+    await talk.press("day:sun")
+    await talk.press("day:sat")
+    await talk.press("day:sat")
+    await talk.press("days-done")
+    assert "این‌طور بفرستید" in texts(await talk.say("ظهر"))
+    await talk.say("۱۴ تا ۱۵:۳۰")
+    assert "گراف &lt;b&gt;" in texts(await talk.press("new-platform:NIMA"))
+    [spec] = core.store.classes(member)
+    assert spec == ClassSpec("گراف <b>", ("sun",), "14:00", "15:30", "NIMA", id=spec.id)
+    await talk.press(f"time:{spec.id}")
+    assert "پایان باید بعد از شروع" in texts(await talk.say("16 تا 15"))
+    await talk.say("16 تا 17")
+    await talk.press(f"days:{spec.id}")
+    await talk.press("day:mon")
+    await talk.press("days-done")
+    [spec] = core.store.classes(member)
+    assert (spec.days, spec.start, spec.end) == (("sun", "mon"), "16:00", "17:00")
+    assert "دیگر باز نیست" in texts(await talk.press("day:mon"))
+    await talk.press(f"remove:{spec.id}")
+    assert core.store.classes(member)
+    await talk.press(f"remove-confirmed:{spec.id}")
+    assert core.store.classes(member) == []
+
+
+async def test_every_screen_and_command_opens(core, talk, member):
+    core.store.link_chat(77, member)
+    core.save_class(member, ClassSpec("شبکه", ("sat", "mon"), "13:00", "14:00"))
+    core.save_class(member, ClassSpec("ن" * 200, ("fri",), "13:00", "14:00", enabled=False))
+    core.store.add_event(member, "left", "خروج <b>")
+    for name in ("menu", "today", "week", "classes", "history", "settings", "help"):
+        assert texts(await talk.press(name)), name
+    for name in COMMANDS:
+        assert texts(await talk.say(f"/{name}")), name
+    assert "خروج &lt;b&gt;" in texts(await talk.press("history"))
+    assert "۲ ساعت و ۵۵ دقیقه دیگر" in home(core, member)[0]
+
+
+async def test_long_timetables_fit_in_a_message(core, talk, member):
+    core.store.link_chat(77, member)
+    for _ in range(60):
+        core.save_class(member, ClassSpec("درس " * 40, ("sat", "sun", "mon"), "13:00", "14:00"))
+    assert len(texts(await talk.press("week"))) < 4096
+    assert len(buttons(await talk.press("classes"))) < 100
+
+
+async def test_menu_follows_the_server_into_class(core, talk, member):
+    core.store.link_chat(77, member)
+    core.save_class(member, NETWORKS)
+    await talk.press("join")
+    await until(lambda: core.runtimes[member].state == "in_class")
+    await until(lambda: "در کلاس هستید" in texts(talk.telegram.sent[-1:]))
+    assert any(isinstance(m, SendPhoto) for m in await talk.press("screen"))
+    await talk.press("leave")
+    assert not core.runtimes[member].busy
+
+
+async def test_reminder_and_skipping_one_meeting(core, talk, member):
+    core.store.link_chat(77, member)
+    core.clock.now -= dt.timedelta(minutes=16)
+    class_id = core.save_class(member, NETWORKS)
+    core.remind(member)
+    assert core.store.events(member) == []
+    core.clock.now += dt.timedelta(minutes=2)
+    core.remind(member)
+    core.remind(member)
+    [event] = core.store.events(member)
+    assert event["kind"] == "reminder" and "9 دقیقه" in event["text"]
+    skip = notice(core, member, event["kind"], event["text"])[1].inline_keyboard[0][0].callback_data
+    assert skip == f"skip:{class_id}@2026-12-19"
+    assert "برای امروز نیست" in texts(await talk.press(f"skip:{class_id}@2026-12-12"))
+    await talk.press(skip)
+    core.clock.now += dt.timedelta(minutes=20)
+    await core.tick(member)
+    assert not core.runtimes[member].busy
+    await talk.press("reminder:0")
+    assert core.store.user(member)["reminder"] == 0
+    assert "در دسترس نیست" in texts(await talk.press("reminder:7"))
+
+
+async def test_notifications_offer_what_fits(core, member):
+    def actions(kind):
+        return [b.callback_data for row in notice(core, member, kind, "x <b>")[1].inline_keyboard for b in row]
+    assert actions("entered") == ["link", "screen", "leave:new", "menu:new"]
+    assert actions("problem") == ["join:new", "menu:new"]
+    core.store.set_credentials_ok(member, False)
+    assert actions("problem") == ["login", "menu:new"]
+    assert "x &lt;b&gt;" in notice(core, member, "left", "x <b>")[0]
+
+
+async def test_profile_is_set_once(core, talk):
+    await introduce(talk.bot, core)
+    assert {SetMyCommands, SetMyProfilePhoto} <= {type(m) for m in talk.telegram.sent}
+    before = len(talk.telegram.sent)
+    await introduce(talk.bot, core)
+    assert len(talk.telegram.sent) == before

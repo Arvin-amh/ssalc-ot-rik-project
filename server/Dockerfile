@@ -15,6 +15,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app app
 COPY web web
+COPY brand brand
 
 USER runner
 EXPOSE 8000

@@ -44,8 +44,8 @@ async def test_the_device_can_read_the_alert(push_service, setup):
     notifier, store, user, device, auth = setup
     messages = []
 
-    async def telegram(chat, text):
-        messages.append((chat, text))
+    async def telegram(chat, kind, text):
+        messages.append((chat, kind, text))
     notifier.telegram = telegram
     store.link_chat(77, user)
     notifier.emit(user, "entered", "وارد کلاس شدید")
@@ -57,7 +57,7 @@ async def test_the_device_can_read_the_alert(push_service, setup):
     assert json.loads(body) == {"kind": "entered", "body": "وارد کلاس شدید"}
     claims = json.loads(b64urldecode(request["headers"]["Authorization"].split("t=")[1].split(",")[0].split(".")[1].encode()))
     assert claims["aud"] == "https://web.push.apple.com" and claims["sub"] == "https://class.example"
-    assert messages == [(77, "وارد کلاس شدید")]
+    assert messages == [(77, "entered", "وارد کلاس شدید")]
     assert len(store.events(user)) == 2
 
 
