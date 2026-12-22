@@ -7,7 +7,6 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from playwright.async_api import Error as BrowserError
 from pydantic import BaseModel, Field
 
 from .core import Core, UserError
@@ -55,6 +54,10 @@ class Automation(BaseModel):
     on: bool
 
 
+class Reminder(BaseModel):
+    minutes: int
+
+
 class PushKeys(BaseModel):
     p256dh: str = Field(max_length=200)
     auth: str = Field(max_length=100)
@@ -81,7 +84,7 @@ def snapshot(core: Core, user_id: int) -> dict:
     classes, now = core.store.classes(user_id), core.clock()
     return {
         "user": {"username": user["username"], "credentials_ok": bool(user["credentials_ok"]),
-                 "automation": bool(user["automation"])},
+                 "automation": bool(user["automation"]), "reminder": user["reminder"]},
         "now": now.isoformat(),
         "status": {"state": runtime.state, "class": describe(runtime.spec), "since": runtime.since,
                    "viewable": runtime.page is not None},
@@ -210,17 +213,19 @@ def create_app(core: Core, lifespan=None) -> FastAPI:
 
     @app.get("/api/screen")
     async def screen(user: User):
-        page = core.runtimes[user].page
-        try:
-            if page is None or page.is_closed():
-                raise HTTPException(404)
-            return Response(await page.screenshot(type="jpeg", quality=55, timeout=5000), media_type="image/jpeg")
-        except BrowserError as error:
-            raise HTTPException(404) from error
+        picture = await core.screenshot(user)
+        if picture is None:
+            raise HTTPException(404)
+        return Response(picture, media_type="image/jpeg")
 
     @app.put("/api/automation")
     async def automation(form: Automation, user: User):
         await core.set_automation(user, form.on)
+        return {}
+
+    @app.put("/api/reminder")
+    async def reminder(form: Reminder, user: User):
+        core.set_reminder(user, form.minutes)
         return {}
 
     @app.post("/api/push")

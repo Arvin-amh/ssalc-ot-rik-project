@@ -2,7 +2,8 @@ import datetime as dt
 
 import pytest
 
-from app.schedule import TEHRAN, ClassSpec, active_class, is_course_url, next_class_today, parse_schedule, validate
+from app.schedule import (TEHRAN, ClassSpec, active_class, is_course_url, next_class, next_class_today, parse_schedule,
+                          validate)
 
 
 def test_switches_to_the_next_class_at_the_shared_boundary():
@@ -49,3 +50,11 @@ def test_explains_invalid_classes():
     for change in ({"name": ""}, {"days": ()}, {"days": ("xyz",)}, {"start": "12:00"}, {"end": "24:00"},
                    {"platform": "ZOOM"}, {"url": "https://example.com/"}):
         assert validate(ClassSpec(**(good | change)))
+
+
+def test_next_class_looks_a_week_ahead():
+    now = dt.datetime(2026, 12, 19, 10, 5, tzinfo=TEHRAN)  # A Saturday.
+    early, monday = ClassSpec("a", ("sat",), "08:00", "09:00"), ClassSpec("b", ("mon",), "08:00", "09:00")
+    assert next_class([early, monday], now)[0] == monday
+    assert next_class([early], now) == (early, now.replace(day=26, hour=8, minute=0))
+    assert next_class([], now) is None

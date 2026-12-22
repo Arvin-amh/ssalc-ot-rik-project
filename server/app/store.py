@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS users (
     password BLOB NOT NULL,
     browser_state BLOB,
     credentials_ok INTEGER NOT NULL DEFAULT 1,
-    automation INTEGER NOT NULL DEFAULT 1
+    automation INTEGER NOT NULL DEFAULT 1,
+    reminder INTEGER NOT NULL DEFAULT 10
 );
 CREATE TABLE IF NOT EXISTS classes (
     id INTEGER PRIMARY KEY,
@@ -98,6 +99,9 @@ class Store:
 
     def set_automation(self, user_id: int, on: bool) -> None:
         self.db.execute("UPDATE users SET automation = ? WHERE id = ?", (on, user_id))
+
+    def set_reminder(self, user_id: int, minutes: int) -> None:
+        self.db.execute("UPDATE users SET reminder = ? WHERE id = ?", (minutes, user_id))
 
     def browser_state(self, user_id: int) -> dict | None:
         blob = self.user(user_id)["browser_state"]

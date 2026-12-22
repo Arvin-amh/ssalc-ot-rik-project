@@ -1,8 +1,9 @@
 // Keeps the page files for offline starts and shows notifications. Nothing under /api is ever cached.
-const CACHE = 'zang-1';
+const CACHE = 'zang-2';
 const SHELL = ['/', '/app.css', '/app.js', '/manifest.webmanifest', '/fonts/vazirmatn.woff2',
   '/fonts/lalezar.woff2', '/icons/icon-192.png'];
-const TITLES = { entered: 'وارد کلاس شدید', left: 'از کلاس خارج شدید', problem: 'نیاز به توجه', discovered: 'برنامه آماده است' };
+const TITLES = { entered: 'وارد کلاس شدید', left: 'از کلاس خارج شدید', problem: 'نیاز به توجه', discovered: 'برنامه آماده است',
+  reminder: 'کلاس نزدیک است' };
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

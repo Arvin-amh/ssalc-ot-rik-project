@@ -99,6 +99,22 @@ def active_class(classes: list[ClassSpec], now: dt.datetime) -> ClassSpec | None
     return max(running, key=lambda c: c.start, default=None)
 
 
+def on_day(classes: list[ClassSpec], day: dt.date) -> list[ClassSpec]:
+    return sorted((c for c in classes if _PYTHON_DAYS[day.weekday()] in c.days), key=lambda c: c.start)
+
+
+def next_class(classes: list[ClassSpec], now: dt.datetime) -> tuple[ClassSpec, dt.datetime] | None:
+    """The next class to start within a week, and when."""
+    for ahead in range(8):
+        day = now + dt.timedelta(days=ahead)
+        for spec in on_day(classes, day.date()):
+            hour, minute = map(int, spec.start.split(":"))
+            starts = day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            if starts > now:
+                return spec, starts
+    return None
+
+
 def next_class_today(classes: list[ClassSpec], now: dt.datetime) -> ClassSpec | None:
     day, time = _PYTHON_DAYS[now.weekday()], now.strftime("%H:%M")
     return min((c for c in classes if day in c.days and c.start > time), key=lambda c: c.start, default=None)

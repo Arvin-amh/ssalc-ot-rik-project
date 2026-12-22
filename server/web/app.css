@@ -122,7 +122,9 @@ dialog form, #settings[open], #message[open] { display: grid; }
 dialog .row > label { flex: 1 1 8rem; }
 #delete-class, #delete-account { margin-inline-start: auto; }
 .switch, .setting { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-weight: 600; }
-.setting button { flex: none; }
+.setting button, .setting select { flex: none; }
+.setting select { font: inherit; min-height: 46px; padding: .3rem .6rem; color: var(--ink); background: var(--surface);
+  border: 1.5px solid var(--line); border-radius: 10px; }
 #editor-days, .choice { display: flex; flex-wrap: wrap; gap: .4rem; }
 #editor-days label, .choice label { position: relative; }
 #editor-days input, .choice input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

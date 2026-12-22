@@ -23,6 +23,7 @@ log = logging.getLogger(__name__)
 
 RETRY_SECONDS = 30
 LATE_MINUTES = 10
+REMINDERS = (0, 5, 10, 15, 30)  # Minutes before a class. 0 is off.
 _USERNAME = re.compile(r"[A-Za-z0-9._@-]{3,64}")
 
 
@@ -41,6 +42,7 @@ class Runtime:
     task: asyncio.Task | None = None
     stop_reason: str = ""
     dismissed: set[tuple] = field(default_factory=set)
+    reminded: tuple | None = None
 
     @property
     def busy(self) -> bool:
@@ -48,6 +50,10 @@ class Runtime:
 
     def rest(self) -> None:
         self.state, self.spec, self.since, self.link, self.page = "idle", None, None, None, None
+
+
+def _minutes(time: str) -> int:
+    return int(time[:2]) * 60 + int(time[3:])
 
 
 class Limiter:
@@ -250,10 +256,39 @@ class Core:
         while True:
             for user in self.store.users():
                 try:
+                    self.remind(user["id"])
                     await self.tick(user["id"])
                 except Exception:
                     log.exception("Timetable check failed")
             await asyncio.sleep(60 - time.time() % 60 + 0.05)
+
+    def set_reminder(self, user_id: int, minutes: int) -> None:
+        if minutes not in REMINDERS:
+            raise UserError("این زمان یادآوری در دسترس نیست.")
+        self.store.set_reminder(user_id, minutes)
+        self.changed(user_id)
+
+    def remind(self, user_id: int) -> None:
+        user, runtime, now = self.store.user(user_id), self.runtimes[user_id], self.clock()
+        spec = schedule.next_class_today([c for c in self.store.classes(user_id) if c.enabled], now)
+        if not spec:
+            return
+        left = _minutes(spec.start) - _minutes(now.strftime("%H:%M"))
+        if left <= user["reminder"] and runtime.reminded != self._occurrence(spec):
+            runtime.reminded = self._occurrence(spec)
+            plan = ("سر ساعت شما را وارد می‌کنم." if user["automation"] and user["credentials_ok"]
+                    else "ورود خودکار خاموش است؛ خودتان وارد شوید.")
+            self._note(user_id, "reminder", f"«{spec.name}» {left} دقیقهٔ دیگر، ساعت {spec.start}، شروع می‌شود. {plan}")
+
+    async def screenshot(self, user_id: int) -> bytes | None:
+        """What the server's browser shows right now, or None when nothing is open."""
+        page = self.runtimes[user_id].page
+        if page is None or page.is_closed():
+            return None
+        try:
+            return await page.screenshot(type="jpeg", quality=55, timeout=5000)
+        except BrowserError:
+            return None
 
     async def tick(self, user_id: int) -> None:
         user, runtime, now = self.store.user(user_id), self.runtimes[user_id], self.clock()
@@ -305,6 +340,14 @@ class Core:
         if runtime.spec:
             runtime.dismissed.add(self._occurrence(runtime.spec))
         await self.stop(user_id, "به درخواست شما")
+
+    async def skip(self, user_id: int, spec: ClassSpec) -> None:
+        """Stay out of today's meeting of this class unless the person joins by hand."""
+        running = self.runtimes[user_id].spec
+        if running and running.id == spec.id:
+            await self.leave(user_id)
+        self.runtimes[user_id].dismissed.add(self._occurrence(spec))
+        self._note(user_id, "log", f"امروز به «{spec.name}» وارد نمی‌شوم. با «پیوستن به کلاس» برمی‌گردد.")
 
     async def set_automation(self, user_id: int, on: bool) -> None:
         self.store.set_automation(user_id, on)

@@ -133,6 +133,7 @@ function draw() {
   $('#expired').hidden = state.user.credentials_ok;
   $('#live').hidden = !state.status.viewable;
   $('#automation').checked = state.user.automation;
+  $('#reminder').value = state.user.reminder;
   $('#username').textContent = state.user.username;
   $('#telegram').hidden = !state.telegram.bot;
   $('#telegram-hint').textContent = state.telegram.linked ? 'وصل است و اعلان می‌گیرد.' : 'اعلان‌ها و کنترل کلاس در تلگرام';
@@ -335,6 +336,8 @@ $('#delete-class').onclick = () => {
 
 // Settings
 $('#open-settings').onclick = () => { showProblem('#settings', ''); $('#settings').showModal(); };
+$('#reminder').onchange = event => busy(event.target, () => api('PUT', 'reminder', { minutes: +event.target.value }))
+  .catch(error => { event.target.value = state.user.reminder; showProblem('#settings', error.message); });
 $('#automation').onchange = event => busy(event.target, () => api('PUT', 'automation', { on: event.target.checked }))
   .catch(error => { event.target.checked = state.user.automation; showProblem('#settings', error.message); });
 $('#connect-telegram').onclick = event => busy(event.target, async () => {
