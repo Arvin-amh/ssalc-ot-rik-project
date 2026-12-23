@@ -38,6 +38,7 @@ _TIMES = re.compile(r"(\d{1,2})(?::(\d{2}))?\D+(\d{1,2})(?::(\d{2}))?")
 SCREENS: dict[str, Callable[[Core, int], View]] = {
     "menu": views.home, "today": views.today, "week": views.week, "classes": views.class_list,
     "history": views.history, "settings": views.settings,
+    "admin": views.admin,
     "help": lambda core, user_id: (views.HELP, keyboard([("بازگشت", "menu")])),
 }
 
@@ -54,6 +55,10 @@ class Form(StatesGroup):
     days = State()
     time = State()
     platform = State()
+
+
+class Compare(StatesGroup):
+    password = State()
 
 
 def parse_times(text: str) -> tuple[str, str] | None:
@@ -167,7 +172,7 @@ def build_router(core: Core) -> Router:
         await state.clear()
         await message.answer("لغو شد. برای ادامه /menu را بزنید.")
 
-    @router.message(Command(*(set(COMMANDS) - {"help", "cancel"})))
+    @router.message(Command("admin", *(set(COMMANDS) - {"help", "cancel"})))
     async def run_command(message: Message, command: CommandObject, state: FSMContext):
         await state.clear()
         unfollow(message.chat.id)
@@ -237,6 +242,19 @@ def build_router(core: Core) -> Router:
         core.changed(user_id)
         await message.answer("✅ وارد شدید. ورود و خروج هر کلاس را همین‌جا خبر می‌دهم.")
         await show(message, views.home(core, user_id))
+
+    @router.message(Compare.password, F.text)
+    async def compare(message: Message, state: FSMContext):
+        with contextlib.suppress(TelegramAPIError):
+            await message.delete()
+        user_id, data = core.store.chat_user(message.chat.id), await state.get_data()
+        await state.clear()
+        try:
+            same = core.password_matches(user_id, data["account"], message.text)
+            result = "✅ دقیقاً با گذرواژهٔ ذخیره‌شده یکی است." if same else "❌ با گذرواژهٔ ذخیره‌شده یکی نیست."
+        except UserError as error:
+            result = fa(error)
+        await message.answer(result, reply_markup=keyboard([("بازگشت به حساب", f"account:{data['account']}")]))
 
     # Class form
     @router.message(Form.name, F.text)
@@ -339,6 +357,13 @@ def build_router(core: Core) -> Router:
             await show(message, views.settings(core, user_id), edit=True)
         elif action == "login":
             await ask_username(message, state)
+        elif action == "account":
+            await show(message, views.account(core, user_id, argument), edit=True)
+        elif action == "compare":
+            views.account(core, user_id, argument)  # Refuses anyone but an admin, and accounts that are gone.
+            await state.set_data({"account": int(argument)})
+            await state.set_state(Compare.password)
+            await message.answer("گذرواژه را بفرستید تا با نسخهٔ ذخیره‌شده مقایسه کنم. پیام شما پاک می‌شود.", reply_markup=CANCEL)
         elif action == "web":
             if not core.config.secure:
                 raise UserError("نسخهٔ وب این سرور هنوز نشانی https ندارد.")

@@ -134,6 +134,7 @@ function draw() {
   $('#live').hidden = !state.status.viewable;
   $('#automation').checked = state.user.automation;
   $('#reminder').value = state.user.reminder;
+  $('#admin-row').hidden = !state.user.admin;
   $('#username').textContent = state.user.username;
   $('#telegram').hidden = !state.telegram.bot;
   $('#telegram-hint').textContent = state.telegram.linked ? 'وصل است و اعلان می‌گیرد.' : 'اعلان‌ها و کنترل کلاس در تلگرام';
@@ -358,6 +359,37 @@ $('#delete-account').onclick = () => {
   confirmThen('حذف حساب', 'گذرواژه، برنامه و سابقهٔ شما از سرور پاک می‌شود. این کار برگشت ندارد.', 'حذف حساب',
     async () => { await api('DELETE', 'account'); showWelcome(); });
 };
+
+// Admin: shows whether everything saved can be read back, never the passwords themselves
+$('#open-admin').onclick = event => busy(event.target, async () => {
+  const { database, accounts } = await api('GET', 'admin');
+  const date = at => at ? new Date(at * 1000).toLocaleString('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'medium', timeStyle: 'short' }) : 'ثبت نشده';
+  $('#database').textContent = `${database.ok ? '✅ دیتابیس سالم است' : '❌ دیتابیس آسیب دیده است'}، ${fa(accounts.length)} حساب`;
+  $('#accounts').replaceChildren(...accounts.map(account => {
+    const facts = [
+      ['گذرواژه', account.password_readable ? '✅ رمزنگاری‌شده و سالم' : '❌ باز نمی‌شود'],
+      ['نظر دانشگاه', account.accepted ? '✅ پذیرفته' : '❌ رد شده'],
+      ['آخرین تأیید', date(account.verified_at)],
+      ['نشست دانشگاه', { true: '✅ سالم', false: '❌ باز نمی‌شود', null: 'ذخیره نشده' }[account.session_readable]],
+      ['کلاس‌ها', `${fa(account.classes)}، روشن: ${fa(account.enabled)}`],
+      ['تلگرام و دستگاه‌ها', `${fa(account.chats)} و ${fa(account.devices)}`],
+      ['آخرین رویداد', date(account.last_event)]
+    ];
+    const input = element('input', { type: 'password', autocomplete: 'off', maxLength: 256, required: true });
+    const result = element('output');
+    const form = element('form', {}, element('label', {}, 'آزمون درستی گذرواژه', input), element('button', { textContent: 'مقایسه' }), result);
+    form.onsubmit = submit => {
+      submit.preventDefault();
+      busy(form.querySelector('button'), () => api('POST', `admin/accounts/${account.id}/compare`, { password: input.value }))
+        .then(({ same }) => { result.textContent = same ? '✅ دقیقاً یکی است.' : '❌ یکی نیست.'; form.reset(); })
+        .catch(error => { result.textContent = error.message; });
+    };
+    return element('details', { open: accounts.length === 1 }, element('summary', { textContent: account.username, dir: 'ltr' }),
+      element('dl', {}, ...facts.flatMap(([name, value]) => [element('dt', { textContent: name }), element('dd', { textContent: value })])), form);
+  }));
+  $('#settings').close();
+  $('#admin').showModal();
+}).catch(error => showProblem('#settings', error.message));
 $('#show-tour').onclick = () => { $('#settings').close(); showTour(); };
 
 // Notifications

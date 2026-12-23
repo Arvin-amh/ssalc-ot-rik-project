@@ -38,6 +38,7 @@ def main() -> None:
     ):
         store.save_class(user, ClassSpec(name, days, start, end, platform))
     store.set_automation(user, False)
+    store.set_admin(user, True)
     core = Core(config, store, University(os.environ.get("CHROMIUM_PATH", "")), Notifier(store, config),
                 lambda: now_in_tehran() + shift)
 

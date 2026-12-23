@@ -1,5 +1,9 @@
+import sqlite3
 import stat
 
+import pytest
+
+from app import admin
 from app.schedule import ClassSpec
 from app.store import Store
 
@@ -56,3 +60,40 @@ def test_old_activity_is_trimmed():
         store.add_event(user, "log", str(number))
     events = store.events(user, 1000)
     assert len(events) == 300 and events[0]["text"] == "319"
+
+
+def test_check_reports_what_can_be_read_back(tmp_path):
+    store = Store(tmp_path / "classes.db", "s" * 32)
+    user = store.save_credentials("student", "very-secret-password")
+    store.save_class(user, ClassSpec("شبکه", ("sat",), "10:00", "12:00", enabled=False))
+    report = store.check()
+    [account] = report["accounts"]
+    assert report["database"]["ok"] and "very-secret-password" not in repr(report)
+    assert (account["password_readable"], account["session_readable"], account["classes"], account["enabled"]) == (True, None, 1, 0)
+    [account] = Store(tmp_path / "classes.db", "another-key" * 4).check()["accounts"]
+    assert account["password_readable"] is False
+
+
+def test_older_databases_gain_the_new_columns(tmp_path):
+    path = tmp_path / "classes.db"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, password BLOB NOT NULL, browser_state BLOB,"
+                " credentials_ok INTEGER NOT NULL DEFAULT 1, automation INTEGER NOT NULL DEFAULT 1, reminder INTEGER NOT NULL DEFAULT 10)")
+    old.execute("INSERT INTO users (username, password) VALUES ('student', x'00')")
+    old.commit()
+    old.close()
+    [user] = Store(path, "s" * 32).users()
+    assert (user["username"], user["admin"], user["verified_at"]) == ("student", 0, None)
+
+
+def test_admins_are_chosen_on_the_server(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("APP_SECRET", "s" * 32)
+    store = Store(tmp_path / "classes.db", "s" * 32)
+    user = store.save_credentials("student", "pw")
+    admin.main(["grant", "student"])
+    assert store.user(user)["admin"] and "student (admin)" in capsys.readouterr().out
+    admin.main(["revoke", "student"])
+    assert not store.user(user)["admin"]
+    with pytest.raises(SystemExit):
+        admin.main(["grant", "nobody"])

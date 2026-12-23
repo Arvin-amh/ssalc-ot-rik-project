@@ -117,8 +117,8 @@ dialog { border: 0; padding: 1.4rem 1.25rem calc(1.4rem + env(safe-area-inset-bo
 dialog::backdrop { background: rgb(10 15 40 / .6); }
 dialog[open] { animation: rise .25s var(--ease); }
 @keyframes rise { from { transform: translateY(2.5rem); opacity: 0; } }
-dialog form, #settings, #message { gap: 1.1rem; }
-dialog form, #settings[open], #message[open] { display: grid; }
+dialog form, #settings, #message, #admin { gap: 1.1rem; }
+dialog form, #settings[open], #message[open], #admin[open] { display: grid; }
 dialog .row > label { flex: 1 1 8rem; }
 #delete-class, #delete-account { margin-inline-start: auto; }
 .switch, .setting { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-weight: 600; }
@@ -156,3 +156,11 @@ dialog .row > label { flex: 1 1 8rem; }
   #welcome { max-width: 62rem; grid-template-columns: 1fr 1fr; gap: 4rem; align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::after { transition: none !important; animation: none !important; } }
+
+/* Admin */
+#accounts details { border-bottom: 1px solid var(--line); padding: .6rem 0; }
+#accounts summary { cursor: pointer; font-weight: 700; min-height: 44px; align-content: center; text-align: right; }
+#accounts dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem 1rem; margin-bottom: .8rem; }
+#accounts dt { color: var(--muted); }
+#accounts dd { margin: 0; }
+#accounts form { display: grid; gap: .6rem; }

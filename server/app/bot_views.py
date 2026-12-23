@@ -6,7 +6,7 @@ from html import escape
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from . import schedule
-from .core import REMINDERS, Core
+from .core import REMINDERS, Core, UserError
 from .schedule import DAY_NAMES, DAYS, ClassSpec
 
 View = tuple[str, InlineKeyboardMarkup]
@@ -212,7 +212,38 @@ def settings(core: Core, user_id: int) -> View:
         [(f"{'✅ ' if user['reminder'] == n else ''}{fa(n) if n else 'هیچ'}", f"reminder:{n}") for n in REMINDERS],
         [("تغییر گذرواژه", "login"), ("نسخهٔ وب", "web")],
         [("راهنما", "help"), ("جدا کردن این گفتگو", "unlink")],
+        [("مدیریت سرور", "admin")] if user["admin"] else [],
         [("حذف حساب", "delete", "danger"), *_BACK])
+
+
+def admin(core: Core, user_id: int) -> View:
+    report = core.storage_report(user_id)
+    database, accounts = report["database"], report["accounts"]
+    good = sum(a["password_readable"] and a["session_readable"] is not False for a in accounts)
+    text = (f"<b>مدیریت سرور</b>\n\n{'✅ دیتابیس سالم است' if database['ok'] else '❌ دیتابیس آسیب دیده است'}، "
+            f"{fa(max(1, database['bytes'] // 1024))} کیلوبایت\n"
+            f"{'✅' if good == len(accounts) else '❌'} {fa(good)} از {fa(len(accounts))} حساب درست خوانده می‌شود\n\n"
+            "برای جزئیات و آزمون گذرواژه، حساب را بزنید.")
+    rows = [[(f"{'✅' if a['password_readable'] else '❌'} {a['username']}", f"account:{a['id']}")] for a in accounts[:80]]
+    return text, keyboard(*rows, [("تازه‌سازی", "admin"), ("بازگشت", "settings")])
+
+
+def account(core: Core, user_id: int, account_id: str) -> View:
+    a = next((a for a in core.storage_report(user_id)["accounts"] if str(a["id"]) == account_id), None)
+    if a is None:
+        raise UserError("این حساب دیگر وجود ندارد.")
+
+    def when(at: float | None) -> str:
+        return fa(dt.datetime.fromtimestamp(at, schedule.TEHRAN).strftime("%Y/%m/%d %H:%M")) if at else "ثبت نشده"
+
+    session = {None: "▫️ ذخیره نشده", True: "✅ سالم", False: "❌ باز نمی‌شود"}[a["session_readable"]]
+    text = (f"<b>حساب</b> <code>{escape(a['username'])}</code>\n\n"
+            f"گذرواژه: {'✅ رمزنگاری‌شده و قابل خواندن برای سرور' if a['password_readable'] else '❌ باز نمی‌شود'}\n"
+            f"نظر دانشگاه: {'✅ پذیرفته' if a['accepted'] else '❌ رد شده'}\nآخرین تأیید: {when(a['verified_at'])}\n"
+            f"نشست دانشگاه: {session}\nکلاس‌ها: {fa(a['classes'])}، روشن: {fa(a['enabled'])}\n"
+            f"تلگرام: {fa(a['chats'])}، دستگاه اعلان: {fa(a['devices'])}\n"
+            f"رویداد ثبت‌شده: {fa(a['events'])}، آخرین: {when(a['last_event'])}")
+    return text, keyboard([("آزمون درستی گذرواژه", f"compare:{a['id']}", "primary")], [("بازگشت", "admin")])
 
 
 def notice(core: Core, user_id: int, kind: str, text: str) -> View:

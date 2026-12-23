@@ -101,3 +101,17 @@ async def test_headers(client):
     response = await client.get("/api/state")
     assert response.headers["cache-control"] == "no-store"
     assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+
+
+async def test_only_admins_see_the_storage_check(client, core, member):
+    await sign_in(client)
+    compare = f"/api/admin/accounts/{member}/compare"
+    assert (await client.get("/api/admin")).status_code == 400
+    assert (await client.post(compare, json={"password": PASSWORD})).status_code == 400
+    core.store.set_admin(member, True)
+    response = await client.get("/api/admin")
+    assert response.json()["accounts"][0]["username"] == USERNAME and PASSWORD not in response.text
+    assert (await client.post(compare, json={"password": PASSWORD})).json() == {"same": True}
+    for _ in range(5):
+        assert (await client.post(compare, json={"password": "guess"})).json() == {"same": False}
+    assert "تلاش" in (await client.post(compare, json={"password": PASSWORD})).json()["detail"]

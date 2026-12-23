@@ -125,6 +125,8 @@
     <input id="push" type="checkbox" role="switch"></label>
   <div id="telegram" class="setting"><span>تلگرام<small id="telegram-hint"></small></span>
     <button id="connect-telegram">اتصال</button></div>
+  <div id="admin-row" class="setting" hidden><span>مدیریت سرور<small>حساب‌ها و درستی ذخیره‌سازی</small></span>
+    <button id="open-admin">باز کردن</button></div>
   <div class="setting"><span>راهنما<small>معرفی کوتاه بخش‌های صفحه</small></span>
     <button id="show-tour">نمایش</button></div>
   <div class="setting"><span>حساب<small id="username" dir="ltr"></small></span>
@@ -132,6 +134,14 @@
   <p class="problem" role="alert" hidden></p>
   <div class="row"><button data-close class="main">بستن</button>
     <button id="delete-account" class="danger">حذف حساب</button></div>
+</dialog>
+
+<dialog id="admin" aria-labelledby="admin-title">
+  <h2 id="admin-title">مدیریت سرور</h2>
+  <p id="database"></p>
+  <div id="accounts"></div>
+  <p class="problem" role="alert" hidden></p>
+  <div class="row"><button data-close class="main">بستن</button></div>
 </dialog>
 
 <dialog id="message" aria-labelledby="message-title">

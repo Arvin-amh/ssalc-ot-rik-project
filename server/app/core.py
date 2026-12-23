@@ -10,6 +10,7 @@ from collections import defaultdict, deque
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
+from cryptography.fernet import InvalidToken
 from playwright.async_api import Error as BrowserError, Page
 
 from . import schedule
@@ -152,6 +153,30 @@ class Core:
         if not hmac.compare_digest(invite.strip().encode(), self.config.invite_code.encode()):
             self.limiter.fail(f"source:{source}")
             raise UserError("کد دعوت درست نیست. آن را از مدیر این سرور بگیرید.")
+
+    def storage_report(self, admin_id: int) -> dict:
+        self._require_admin(admin_id)
+        return self.store.check()
+
+    def password_matches(self, admin_id: int, user_id: int, password: str) -> bool:
+        """Compare a typed password with the saved one, which itself is never shown."""
+        self._require_admin(admin_id)
+        if self.store.user(user_id) is None:
+            raise UserError("این حساب دیگر وجود ندارد.")
+        key = f"compare:{user_id}"
+        self.limiter.check(key)
+        try:
+            same = hmac.compare_digest(self.store.password(user_id).encode(), password.encode())
+        except InvalidToken as error:
+            raise UserError("گذرواژهٔ ذخیره‌شده باز نمی‌شود. احتمالاً APP_SECRET عوض شده است.") from error
+        if not same:
+            self.limiter.fail(key)
+        return same
+
+    def _require_admin(self, user_id: int) -> None:
+        user = self.store.user(user_id)
+        if user is None or not user["admin"]:
+            raise UserError("این بخش فقط برای مدیر سرور است.")
 
     async def delete_account(self, user_id: int) -> None:
         await self.stop(user_id, "")

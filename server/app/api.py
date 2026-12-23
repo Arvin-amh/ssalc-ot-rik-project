@@ -58,6 +58,10 @@ class Reminder(BaseModel):
     minutes: int
 
 
+class Candidate(BaseModel):
+    password: str = Field(max_length=256)
+
+
 class PushKeys(BaseModel):
     p256dh: str = Field(max_length=200)
     auth: str = Field(max_length=100)
@@ -84,7 +88,8 @@ def snapshot(core: Core, user_id: int) -> dict:
     classes, now = core.store.classes(user_id), core.clock()
     return {
         "user": {"username": user["username"], "credentials_ok": bool(user["credentials_ok"]),
-                 "automation": bool(user["automation"]), "reminder": user["reminder"]},
+                 "automation": bool(user["automation"]), "reminder": user["reminder"],
+                 "admin": bool(user["admin"])},
         "now": now.isoformat(),
         "status": {"state": runtime.state, "class": describe(runtime.spec), "since": runtime.since,
                    "viewable": runtime.page is not None},
@@ -248,6 +253,14 @@ def create_app(core: Core, lifespan=None) -> FastAPI:
             raise UserError("بات تلگرام روی این سرور فعال نیست.")
         token = core.store.issue_token(user, "telegram", 600)
         return {"url": f"https://t.me/{core.bot_username}?start={token}"}
+
+    @app.get("/api/admin")
+    async def admin(user: User):
+        return core.storage_report(user)
+
+    @app.post("/api/admin/accounts/{account_id}/compare")
+    async def compare(account_id: int, form: Candidate, user: User):
+        return {"same": core.password_matches(user, account_id, form.password)}
 
     @app.delete("/api/account")
     async def delete_account(user: User, response: Response):

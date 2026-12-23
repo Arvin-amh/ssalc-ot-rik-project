@@ -8,7 +8,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 
 from .schedule import ClassSpec
 
@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS users (
     browser_state BLOB,
     credentials_ok INTEGER NOT NULL DEFAULT 1,
     automation INTEGER NOT NULL DEFAULT 1,
-    reminder INTEGER NOT NULL DEFAULT 10
+    reminder INTEGER NOT NULL DEFAULT 10,
+    admin INTEGER NOT NULL DEFAULT 0,
+    verified_at REAL
 );
 CREATE TABLE IF NOT EXISTS classes (
     id INTEGER PRIMARY KEY,
@@ -50,6 +52,8 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_by_user ON events(user_id, id);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value BLOB NOT NULL);
 """
+# Columns added after the first release, for databases that already exist.
+ADDED = {"admin": "INTEGER NOT NULL DEFAULT 0", "verified_at": "REAL"}
 EVENTS_KEPT = 300
 
 
@@ -65,6 +69,10 @@ class Store:
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.execute("PRAGMA secure_delete = ON")
         self.db.executescript(SCHEMA)
+        present = {column["name"] for column in self.db.execute("PRAGMA table_info(users)")}
+        for name, kind in ADDED.items():
+            if name not in present:
+                self.db.execute(f"ALTER TABLE users ADD COLUMN {name} {kind}")
         self._fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
 
     def seal(self, text: str) -> bytes:
@@ -85,9 +93,9 @@ class Store:
 
     def save_credentials(self, username: str, password: str) -> int:
         self.db.execute(
-            "INSERT INTO users (username, password) VALUES (?, ?) ON CONFLICT(username) DO UPDATE "
-            "SET password = excluded.password, credentials_ok = 1",
-            (username, self.seal(password)),
+            "INSERT INTO users (username, password, verified_at) VALUES (?, ?, ?) ON CONFLICT(username) DO UPDATE "
+            "SET password = excluded.password, credentials_ok = 1, verified_at = excluded.verified_at",
+            (username, self.seal(password), time.time()),
         )
         return self.user_named(username)["id"]
 
@@ -99,6 +107,35 @@ class Store:
 
     def set_automation(self, user_id: int, on: bool) -> None:
         self.db.execute("UPDATE users SET automation = ? WHERE id = ?", (on, user_id))
+
+    def set_admin(self, user_id: int, on: bool) -> None:
+        self.db.execute("UPDATE users SET admin = ? WHERE id = ?", (on, user_id))
+
+    def check(self) -> dict:
+        """Whether everything saved can be read back. Never includes a password."""
+        def opens(blob: bytes | None) -> bool | None:
+            if not blob:
+                return None
+            try:
+                return bool(self.unseal(blob))
+            except InvalidToken:
+                return False
+
+        def count(table: str, user_id: int, where: str = "") -> int:
+            return self.db.execute(f"SELECT COUNT(*) FROM {table} WHERE user_id = ? {where}", (user_id,)).fetchone()[0]
+
+        pages, size = (self.db.execute(f"PRAGMA {name}").fetchone()[0] for name in ("page_count", "page_size"))
+        return {
+            "database": {"ok": self.db.execute("PRAGMA integrity_check").fetchone()[0] == "ok", "bytes": pages * size},
+            "accounts": [{
+                "id": u["id"], "username": u["username"], "admin": bool(u["admin"]),
+                "password_readable": bool(opens(u["password"])), "accepted": bool(u["credentials_ok"]),
+                "verified_at": u["verified_at"], "session_readable": opens(u["browser_state"]),
+                "classes": count("classes", u["id"]), "enabled": count("classes", u["id"], "AND enabled"),
+                "chats": count("chats", u["id"]), "devices": count("push", u["id"]), "events": count("events", u["id"]),
+                "last_event": self.db.execute("SELECT MAX(at) FROM events WHERE user_id = ?", (u["id"],)).fetchone()[0],
+            } for u in self.users()],
+        }
 
     def set_reminder(self, user_id: int, minutes: int) -> None:
         self.db.execute("UPDATE users SET reminder = ? WHERE id = ?", (minutes, user_id))

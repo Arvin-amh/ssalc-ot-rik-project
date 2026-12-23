@@ -247,3 +247,20 @@ async def test_profile_is_set_once(core, talk):
     before = len(talk.telegram.sent)
     await introduce(talk.bot, core)
     assert len(talk.telegram.sent) == before
+
+
+async def test_admin_panel_checks_storage_without_showing_passwords(core, talk, member):
+    core.store.link_chat(77, member)
+    assert "مدیر سرور" in texts(await talk.say("/admin"))
+    for press in (f"account:{member}", f"compare:{member}"):
+        assert "مدیر سرور" in texts(await talk.press(press))
+    assert "admin" not in buttons(await talk.press("settings")).values()
+    core.store.set_admin(member, True)
+    assert "admin" in buttons(await talk.press("settings")).values()
+    replies = await talk.press("admin") + await talk.press(f"account:{member}")
+    assert "دیتابیس سالم است" in texts(replies) and USERNAME in texts(replies) and PASSWORD not in texts(replies)
+    for typed, answer in ((PASSWORD, "دقیقاً"), (PASSWORD + " ", "یکی نیست")):
+        await talk.press(f"compare:{member}")
+        replies = await talk.say(typed)
+        assert isinstance(replies[0], DeleteMessage)
+        assert answer in texts(replies) and PASSWORD not in texts(replies)
