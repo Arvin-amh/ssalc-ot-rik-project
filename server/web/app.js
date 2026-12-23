@@ -415,7 +415,7 @@ async function setPush(on) {
     return;
   }
   if (!canPush) {
-    throw new Error(onApple ? 'در آیفون اول برنامه را نصب کنید: در سافاری دکمهٔ اشتراک‌گذاری را بزنید، «Add to Home Screen» را انتخاب کنید و زنگ را از صفحهٔ اصلی باز کنید.'
+    throw new Error(onApple ? 'در آیفون اول برنامه را نصب کنید: در سافاری دکمهٔ اشتراک‌گذاری را بزنید، «Add to Home Screen» را انتخاب کنید و میرزا را از صفحهٔ اصلی باز کنید.'
       : 'این مرورگر اعلان وب ندارد. از کروم، اج یا فایرفاکس استفاده کنید.');
   }
   if (await Notification.requestPermission() !== 'granted') throw new Error('اجازهٔ اعلان داده نشد. آن را در تنظیمات مرورگر برای این سایت روشن کنید.');

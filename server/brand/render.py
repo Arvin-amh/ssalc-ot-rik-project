@@ -38,7 +38,7 @@ PICTURES = {
     # Android tints this one, so only its shape counts.
     WEB / "icons/badge.png": icon(96, 1, "transparent", MARK.replace("#f2b134", "#fff")),
     HERE / "bot-photo.jpg": icon(640, .6),
-    HERE / "bot-welcome.jpg": poster(1280, 640, "زنگ", "سر ساعت، سر کلاس."),
+    HERE / "bot-welcome.jpg": poster(1280, 640, "میرزا", "LMS Auto Joiner<br>سر ساعت، سر کلاس."),
 }
 
 if __name__ == "__main__":

@@ -48,6 +48,8 @@ legend { font-weight: 600; padding: 0; margin-bottom: .25rem; }
 /* Sign-in */
 #welcome { min-height: 100dvh; display: grid; align-content: center; gap: 2rem; max-width: 27rem; margin: auto;
   padding: calc(2rem + env(safe-area-inset-top)) 1.25rem calc(2rem + env(safe-area-inset-bottom)); }
+#welcome .name { font: 400 1.5rem/1.2 Lalezar, Vazirmatn, sans-serif; margin-bottom: .75rem; }
+#welcome .name span { font: 500 .95rem Vazirmatn, sans-serif; opacity: .75; margin-inline-start: .4rem; }
 #welcome h1 { font-size: clamp(2.4rem, 12vw, 3.4rem); color: var(--accent); }
 #welcome form { display: grid; gap: 1rem; }
 #welcome label small { display: inline; }

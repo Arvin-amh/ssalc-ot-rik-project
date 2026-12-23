@@ -1,4 +1,4 @@
-name: zang
+name: zang  # The first name of the project. Changing it would leave the stored data behind in the old volume.
 services:
   app:
     build: .

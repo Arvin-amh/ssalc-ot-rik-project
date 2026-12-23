@@ -45,7 +45,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - run: docker build -t zang .
+      - run: docker build -t mirza .
       - run: >
-          docker run --rm --user root --shm-size 1g -v "$PWD:/src:ro" -w /src zang
+          docker run --rm --user root --shm-size 1g -v "$PWD:/src:ro" -w /src mirza
           sh -c "pip install -q -r requirements-dev.txt && python -m pytest -q -p no:cacheprovider"

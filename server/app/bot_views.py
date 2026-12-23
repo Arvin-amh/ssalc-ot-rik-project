@@ -12,7 +12,7 @@ from .schedule import DAY_NAMES, DAYS, ClassSpec
 View = tuple[str, InlineKeyboardMarkup]
 
 TERMS = (
-    "<b>به زنگ خوش آمدید</b>\n"
+    "<b>به میرزا خوش آمدید</b>\n"
     "سر ساعت شما را وارد کلاس مجازی امیرکبیر می‌کنم و ورود و خروج را همین‌جا خبر می‌دهم.\n\n"
     "<b>پیش از شروع بدانید</b>\n"
     "• فقط وقتی استفاده کنید که خودتان پای کلاس هستید. استفاده برای دور زدن حضور و غیاب ممنوع است.\n"
@@ -21,7 +21,7 @@ TERMS = (
     "• پیام گذرواژه را بعد از خواندن پاک می‌کنم، ولی از سرورهای تلگرام عبور می‌کند."
 )
 HELP = (
-    "<b>راهنمای زنگ</b>\n\n"
+    "<b>راهنمای میرزا</b>\n\n"
     "<b>ورود خودکار</b>\nسر ساعت هر کلاسِ روشن، سرور وارد می‌شود و تا پایان می‌ماند. اگر استاد دیر کند یا ارتباط قطع شود، "
     "دوباره تلاش می‌کند.\n\n"
     "<b>لینک ورود من</b>\nکلاسی را که الان برگزار می‌شود با نام خودتان روی گوشی یا لپ‌تاپ باز می‌کند. اگر با این لینک وارد شوید، "
@@ -263,4 +263,4 @@ def notice(core: Core, user_id: int, kind: str, text: str) -> View:
         row = [("تلاش دوباره", "join:new") if core.store.user(user_id)["credentials_ok"]
                else ("ثبت گذرواژهٔ جدید", "login", "primary"), menu]
     extra = [("خروج از کلاس", "leave:new", "danger"), menu] if kind == "entered" else []
-    return f"<b>{NOTICES.get(kind, 'زنگ')}</b>\n{escape(fa(text))}", keyboard(row, extra)
+    return f"<b>{NOTICES.get(kind, 'میرزا')}</b>\n{escape(fa(text))}", keyboard(row, extra)

@@ -1,5 +1,5 @@
 // Keeps the page files for offline starts and shows notifications. Nothing under /api is ever cached.
-const CACHE = 'zang-3';
+const CACHE = 'mirza-1';
 const SHELL = ['/', '/app.css', '/app.js', '/manifest.webmanifest', '/fonts/vazirmatn.woff2',
   '/fonts/lalezar.woff2', '/icons/icon-192.png'];
 const TITLES = { entered: 'وارد کلاس شدید', left: 'از کلاس خارج شدید', problem: 'نیاز به توجه', discovered: 'برنامه آماده است',
@@ -34,7 +34,7 @@ self.addEventListener('fetch', event => {
 
 self.addEventListener('push', event => {
   const { kind, body } = event.data ? event.data.json() : { kind: 'problem', body: 'برنامه را باز کنید.' };
-  event.waitUntil(self.registration.showNotification(TITLES[kind] || 'زنگ', {
+  event.waitUntil(self.registration.showNotification(TITLES[kind] || 'میرزا', {
     body, lang: 'fa', dir: 'rtl', icon: '/icons/icon-192.png', badge: '/icons/badge.png'
   }));
 });
