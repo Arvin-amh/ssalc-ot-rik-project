@@ -11,12 +11,23 @@ CLIENT = "https://blue10.aut.ac.ir/html5client/?sessionToken=t1"
 DASHBOARD = """
 <div id="tutorial"><div>آشنایی با پیشخوان فراروم</div>
   <button aria-label="بستن" onclick="document.querySelector('#tutorial').remove()">×</button><button>رد شدن</button></div>
-<div data-tour="tour-dash-courses">
+<div data-tour="tour-dash-term"><p>نیمسال انتخاب‌شده</p><p id="term">4042 — نیمسال دوم 1404</p>
+  <button>تغییر نیمسال</button><button onclick="showCurrent()">ترم جاری</button></div>
+<div data-tour="tour-dash-courses" id="old"><a class="course-row" href="/panel/myLesson/4042/3101000/01"><p>درس ترم قبل</p><p>گروه 01</p>
+  <p>شنبه 08:00–10:00</p><span class="view-btn">مشاهده</span></a></div>
+<script>function showCurrent() { setTimeout(() => {
+  document.getElementById('term').innerHTML = '4051 — نیمسال اول 1405<span>(جاری)</span>';
+  document.getElementById('old').outerHTML = document.getElementById('current').innerHTML; }, 300); }</script>
+<template id="current"><div data-tour="tour-dash-courses">
+  <a class="course-row" href="/panel/myLesson/4051/3107073/01"><span>دستیار</span><p>داده کاوی</p><p>گروه 01</p>
+    <p>شنبه 09:15–10:45</p><span class="view-btn">مشاهده</span></a>
+  <a class="course-row" href="/panel/myLesson/4042/3101000/01"><span>دانشجو</span><p>درس ترم قبل</p><p>گروه 01</p>
+    <p>شنبه 08:00–10:00</p><span class="view-btn">مشاهده</span></a>
   <a class="course-row" href="/panel/myLesson/4051/3106183/01"><p>سیستم های عامل</p><p>گروه 01</p>
     <p>یکشنبه 15:00–16:30</p><span class="view-btn">مشاهده</span></a>
   <a class="course-row" href="/panel/myLesson/4051/3106183/02"><p>شبکه‌های کامپیوتری</p><p>گروه 02</p>
     <p>شنبه ۱۰:۰۰–۱۲:۰۰، دوشنبه ۱۰:۰۰–۱۲:۰۰</p><span class="view-btn">مشاهده</span></a>
-</div>"""
+</div></template>"""
 
 MEETING = """
 <div role="dialog" id="audio"><button data-test="microphoneBtn" onclick="window.microphone = true">میکروفون</button>

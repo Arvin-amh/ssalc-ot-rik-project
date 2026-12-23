@@ -46,6 +46,9 @@ async def test_reads_the_timetable(core):
     async with core.portal.visit(USERNAME, PASSWORD, None) as visit:
         await visit.sign_in("LMS")
         courses = await visit.courses()
+        everything = await visit.courses(assisting=True)
+    # The dashboard opens on last semester, and lists a course this person only assists.
+    assert {c.name for c in everything} - {c.name for c in courses} == {"داده کاوی"}
     assert [(c.name, c.days, c.start, c.end) for c in courses] == [
         ("سیستم های عامل", ("sun",), "15:00", "16:30"),
         ("شبکه‌های کامپیوتری", ("sat", "mon"), "10:00", "12:00"),

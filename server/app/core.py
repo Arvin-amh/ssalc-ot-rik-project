@@ -243,7 +243,8 @@ class Core:
             if not found:
                 raise PortalError("هیچ درسی با ساعت برگزاری در سامانه پیدا نشد.")
             self._merge(user_id, found)
-            self._note(user_id, "discovered", f"برنامهٔ کلاس‌ها دریافت شد: {len(found)} جلسهٔ هفتگی.")
+            self._note(user_id, "discovered", f"برنامهٔ نیمسال جاری دریافت شد: {len(found)} جلسهٔ هفتگی. "
+                       "درس‌هایی که در آن‌ها دستیار هستید اضافه نمی‌شوند.")
         except BadCredentials:
             self._credentials_refused(user_id)
         except PortalError as error:

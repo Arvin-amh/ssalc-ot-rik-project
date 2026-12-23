@@ -39,6 +39,12 @@ def is_join_link(url: str) -> bool:
     return parts.scheme == "https" and parts.path.endswith("/bigbluebutton/api/join")
 
 
+def _semester(url: str) -> int:
+    """4051 in /panel/myLesson/4051/3106183/02 is the first semester of 1405."""
+    code = urlsplit(url).path.split("/")[3]
+    return int(code) if code.isdecimal() else 0
+
+
 def place(url: str) -> str:
     """Name the page a URL belongs to. Hosts are matched exactly: credentials depend on it."""
     if is_client_page(url):
@@ -174,14 +180,19 @@ class Visit:
             await asyncio.sleep(0.5)
         raise PortalError("ورود به سامانهٔ دانشگاه بیش از حد طول کشید.")
 
-    async def courses(self) -> list[ClassSpec]:
-        """Read the timetable from the LMS dashboard. Call after signing in to the LMS."""
+    async def courses(self, assisting: bool = False) -> list[ClassSpec]:
+        """Read this semester's timetable from the LMS dashboard. Call after signing in to the LMS.
+
+        The dashboard also lists courses the person is a teaching assistant for. They are left out unless asked for.
+        """
         rows = await self._poll(pages.READ_COURSES, None, 20)
         if not rows:
             raise PortalError("درسی در پیشخوان سامانه پیدا نشد.")
+        rows = [row for row in rows if row["name"] and is_course_url(row["url"])]
+        latest = max((_semester(row["url"]) for row in rows), default=0)
         found: dict[tuple, list[str]] = {}
         for row in rows:
-            if row["name"] and is_course_url(row["url"]):
+            if _semester(row["url"]) == latest and (assisting or not row["assisting"]):
                 for day, start, end in parse_schedule(row["schedule"]):
                     found.setdefault((row["name"], row["url"], start, end), []).append(day)
         return [ClassSpec(name, tuple(days), start, end, "LMS", url)
@@ -194,7 +205,7 @@ class Visit:
         url = spec.url
         if not url:
             name = normalize(spec.name)
-            candidates = [c for c in await self.courses() if normalize(c.name) == name]
+            candidates = [c for c in await self.courses(assisting=True) if normalize(c.name) == name]
             if len({c.url for c in candidates}) > 1:
                 candidates = [c for c in candidates
                               if (c.start, c.end) == (spec.start, spec.end) and set(c.days) & set(spec.days)]

@@ -83,12 +83,24 @@ if (skip) {
         return null;
     }
 }
+// The dashboard remembers the semester last picked on the site, so go back to the current one.
+const term = document.querySelector('[data-tour="tour-dash-term"]');
+if (term && !label(term).includes('(جاری)')) {
+    const current = Array.from(term.querySelectorAll('button')).find(button => label(button) === 'ترم جاری');
+    if (current && !window._autTermAt) {
+        window._autTermAt = performance.now();
+        current.click();
+    }
+    // Between semesters none may be marked as current. Then take what the site shows.
+    if (current && performance.now() - window._autTermAt < 8000) return null;
+}
 const rows = courseRows();
 if (!rows.length) return null;
 return rows.map(row => {
     const paragraphs = row.querySelectorAll('p');
     return {
         name: paragraphs[0]?.textContent.trim() || '',
+        assisting: Array.from(row.querySelectorAll('span')).some(badge => label(badge) === 'دستیار'),
         schedule: paragraphs[2]?.textContent.trim() || '',
         url: row.href
     };
