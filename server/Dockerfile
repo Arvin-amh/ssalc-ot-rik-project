@@ -3,8 +3,12 @@ FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     HOST=0.0.0.0 DATA_DIR=/data CHROMIUM_PATH=/usr/bin/chromium
 
+# A nearby mirror makes this much faster. Packages are signed, so a mirror cannot change them.
+ARG DEBIAN_MIRROR=deb.debian.org
+
 # Debian's Chromium, because Playwright's own download is refused in some countries.
-RUN apt-get update \
+RUN sed -i "s/deb.debian.org/$DEBIAN_MIRROR/" /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get install -y --no-install-recommends chromium fonts-noto-core \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home runner \

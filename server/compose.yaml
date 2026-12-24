@@ -1,7 +1,10 @@
 name: zang  # The first name of the project. Changing it would leave the stored data behind in the old volume.
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        DEBIAN_MIRROR: ${DEBIAN_MIRROR:-deb.debian.org}
     init: true
     restart: unless-stopped
     shm_size: 512mb
