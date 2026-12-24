@@ -1,3 +1,6 @@
+import asyncio
+import contextlib
+import dataclasses
 import datetime as dt
 
 import pytest
@@ -8,7 +11,7 @@ from aiogram.methods import (AnswerCallbackQuery, DeleteMessage, EditMessageText
                              SetMyCommands, SetMyProfilePhoto)
 from aiogram.types import Chat, Message, Update
 
-from app.bot import COMMANDS, build_router, introduce, parse_times
+from app.bot import COMMANDS, build_router, introduce, parse_times, run_bot
 from app.bot_views import home, notice
 from app.schedule import ClassSpec
 from conftest import INVITE, until
@@ -239,6 +242,24 @@ async def test_notifications_offer_what_fits(core, member):
     core.store.set_credentials_ok(member, False)
     assert actions("problem") == ["login", "menu:new"]
     assert "x &lt;b&gt;" in notice(core, member, "left", "x <b>")[0]
+
+
+async def test_every_request_uses_the_relay(core):
+    asked = []
+
+    async def answer(reader, writer):
+        asked.append((await reader.readline()).decode().split()[1])
+        writer.close()
+
+    async with await asyncio.start_server(answer, "127.0.0.1", 0) as relay:
+        address = f"http://127.0.0.1:{relay.sockets[0].getsockname()[1]}/tg"
+        core.config = dataclasses.replace(core.config, telegram_token="1:x", telegram_api_url=address)
+        task = asyncio.create_task(run_bot(core))
+        await until(lambda: asked)
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    assert asked[0] == "/tg/bot1:x/getMe"
 
 
 async def test_profile_is_set_once(core, talk):

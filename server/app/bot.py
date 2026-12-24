@@ -11,6 +11,7 @@ from pathlib import Path
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
 from aiogram.exceptions import TelegramAPIError, TelegramForbiddenError
 from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
@@ -448,7 +449,8 @@ async def introduce(bot: Bot, core: Core) -> None:
 
 async def run_bot(core: Core) -> None:
     """Poll Telegram until cancelled. The web app keeps working if Telegram is unreachable."""
-    session = AiohttpSession(proxy=core.config.outbound_proxy or None)
+    session = AiohttpSession(proxy=core.config.outbound_proxy or None,
+                             api=TelegramAPIServer.from_base(core.config.telegram_api_url))
     bot = Bot(core.config.telegram_token, session=session, default=DefaultBotProperties(parse_mode="HTML"))
     dispatcher = Dispatcher()
     dispatcher.include_router(build_router(core))

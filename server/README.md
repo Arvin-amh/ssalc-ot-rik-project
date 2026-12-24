@@ -27,6 +27,7 @@ docker compose logs -f app
 | `INVITE_CODE` | کدی که هر کاربر تازه یک بار وارد می‌کند. |
 | `DOMAIN` و `PUBLIC_URL` | دامنه و نشانی کامل https |
 | `TELEGRAM_BOT_TOKEN` | توکن از [@BotFather](https://t.me/BotFather). خالی یعنی بدون بات. |
+| `TELEGRAM_API_URL` | وقتی تلگرام روی سرور بسته است: نشانی https یک reverse proxy به `https://api.telegram.org` روی سرور دیگری از خودتان. توکن بات از آن رد می‌شود، پس از سرور دیگران استفاده نکنید. |
 | `OUTBOUND_PROXY` | پروکسی فقط برای تلگرام و اعلان وب، وقتی سرور به آن‌ها دسترسی مستقیم ندارد |
 | `MAX_SESSIONS` | تعداد کلاس‌های هم‌زمان. هر کلاس یک صفحهٔ Chromium است، پس با حافظهٔ سرور تنظیمش کنید. |
 | `LOCAL_PORT`، `MEMORY_LIMIT` و `CPU_LIMIT` | پورت محلی و سقف حافظه و پردازندهٔ کانتینر |
