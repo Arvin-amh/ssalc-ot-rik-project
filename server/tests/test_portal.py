@@ -35,6 +35,12 @@ async def test_signs_in_and_reuses_the_session(core, platform):
     assert len(portal.password_posts) == 1
 
 
+async def test_the_earlier_sign_in_button_still_works(core):
+    core.portal.sso_button = "ورود از طریق احراز هویت مرکزی (SSO)"
+    async with core.portal.visit(USERNAME, PASSWORD, None) as visit:
+        await visit.sign_in("LMS")
+
+
 async def test_a_wrong_password_is_sent_only_once(core):
     async with core.portal.visit(USERNAME, "wrong", None) as visit:
         with pytest.raises(BadCredentials):

@@ -31,9 +31,11 @@ const login = Array.from(document.querySelectorAll('a[href="/login"]'))
 return login ? clickOnce(login) : null;
 """)
 
+# The university renamed this button in December 2026. The page also has a tab and a Moodle sign-in, which must be left alone.
 OPEN_SSO = script(r"""
-const button = Array.from(document.querySelectorAll('button:not(:disabled)'))
-    .find(button => visible(button) && label(button).includes('ورود از طریق احراز هویت مرکزی'));
+const names = ['ورود با حساب دانشگاهی', 'ورود از طریق احراز هویت مرکزی'];
+const button = Array.from(document.querySelectorAll('button:not(:disabled):not([role="tab"])'))
+    .find(button => visible(button) && names.some(name => label(button).includes(name)));
 return button ? clickOnce(button) : null;
 """)
 

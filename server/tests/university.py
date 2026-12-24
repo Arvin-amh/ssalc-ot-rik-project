@@ -42,6 +42,7 @@ MEETING = """
 
 
 class University(Portal):
+    sso_button = 'ورود با حساب دانشگاهی (SSO)'
     def __init__(self, chromium_path: str):
         super().__init__(chromium_path)
         self.live = True
@@ -67,9 +68,12 @@ class University(Portal):
         host, path = parts.netloc, parts.path
         if host == "lmshome.aut.ac.ir":
             if path == "/login":
-                return """<button disabled>ورود از طریق احراز هویت مرکزی (SSO)</button>
+                # Everything but the named button leads away from the sign-in form.
+                return f"""<script>const wrong = () => location.href = 'https://lms.aut.ac.ir/wrong'</script>
+                  <button role="tab" onclick="wrong()">حساب دانشگاهی</button><button role="tab" onclick="wrong()">نام کاربری و رمز</button>
+                  <button disabled>{self.sso_button}</button><button onclick="wrong()">ورود با Moodle</button>
                   <button onclick="location.href='https://accounts.aut.ac.ir/cas/login?service=lms'">
-                  <span>ورود از طریق احراز هویت مرکزی (SSO)</span></button>"""
+                  <span>{self.sso_button}</span></button>"""
             if path == "/signed-in":
                 return "<script>document.cookie='lms=1; path=/; secure'; location.replace('/panel/dashboard')</script>"
             if "lms" not in cookies:
